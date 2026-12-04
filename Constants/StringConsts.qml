@@ -3,5 +3,5 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    property string title: "project_1"
+    property string title: "DevOps Orchestrator"
 }

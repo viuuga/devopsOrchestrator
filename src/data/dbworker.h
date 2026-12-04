@@ -1,0 +1,91 @@
+#pragma once
+
+#include <QHash>
+#include <QObject>
+#include <QVariantList>
+#include <QVector>
+#include <memory>
+
+#include "data/containerinfo.h"
+#include "data/scriptgroup.h"
+#include "data/scriptinfo.h"
+#include "services/servicestate.h"
+
+class DatabaseSession;
+
+// Единая точка доступа к PostgreSQL.
+//
+// Все SQL-запросы проекта живут только в dbworker.cpp. Каждый модуль, которому
+// нужна база, работает через dbWorker (создаёт свой экземпляр в своём потоке,
+// чтобы у QSqlDatabase не было конфликтов'affinity потоков).
+//
+// UI-поток: ServiceDatabaseReader, ScriptService.
+// Фоновый поток: SystemStateWriter (свой экземпляр, своя сессия).
+//
+// Никакого кэша в памяти и никакого fallback: интерфейс показывает только то,
+// что есть в базе на момент запроса.
+class dbWorker : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit dbWorker(QObject *parent = nullptr);
+    ~dbWorker() override;
+
+    bool open(const QString &host, int port, const QString &databaseName,
+              const QString &user, const QString &password,
+              int connectTimeoutMs);
+    void close();
+
+    bool isOpen() const;
+    QString databaseName() const;
+    QString lastError() const;
+    QString warningString() const;
+
+    // -------- Чтение --------
+    QVector<ServiceState> loadDaemons();
+    QVariantList loadHistory(const QString &unitName, int limit);
+
+    // -------- Скрипты --------
+    QVector<ScriptGroup> loadScriptGroups();
+    QVector<ScriptInfo> loadScripts(int groupId);
+
+    int createGroup(const QString &name, const QString &workDirectory,
+                    const QString &description);
+    int createScript(int groupId, const QString &name,
+                     const QString &filePath, const QString &description);
+    bool removeScript(int scriptId);
+    bool removeGroup(int groupId);
+
+    // -------- Контейнеры --------
+    QVector<ContainerInfo> loadContainers();
+
+    // Полная замена содержимого таблицы CONTAINER текущим снимком
+    // docker ps -a / podman ps -a.
+    bool syncContainers(const QVector<ContainerInfo> &containers);
+
+    // -------- Запись состояния системы --------
+    // Полная синхронизация состояния systemd в БД в одной транзакции.
+    bool syncServices(const QVector<ServiceState> &services);
+
+    // -------- Схема --------
+    bool prepareSchema(bool autoMigrate);
+
+signals:
+    void dbError(const QString &error);
+    void connectionStateChanged(bool available);
+
+private:
+    bool ensureOpen();
+    void setError(const QString &error);
+    void setWarning(const QString &warning);
+
+    // Вспомогательно: текущие статусы служб для обнаружения переходов.
+    bool loadPreviousStatuses(QHash<QString, QString> &previous);
+
+    std::unique_ptr<DatabaseSession> m_session;
+    bool m_schemaPrepared = false;
+
+    QString m_error;
+    QString m_warning;
+};

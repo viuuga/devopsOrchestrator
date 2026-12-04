@@ -1,6 +1,13 @@
 #include <QGuiApplication>
-#include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QQuickView>
+#include <QQuickWindow>
+#include <QDebug>
+
+#include "src/config/envloader.h"
+#include "src/services/containerservice.h"
+#include "src/services/scriptservice.h"
+#include "src/services/servicemanager.h"
 
 int main(int argc, char *argv[])
 {
@@ -8,13 +15,40 @@ int main(int argc, char *argv[])
     QQuickWindow::setDefaultAlphaBuffer(true);
 
     QGuiApplication app(argc, argv);
+    QCoreApplication::setApplicationName(QStringLiteral("DevOpsOrchestrator"));
+    QCoreApplication::setOrganizationName(QStringLiteral("DevOpsOrchestrator"));
+
+    const QString environmentFile = EnvLoader::loadDefault();
+    if (!environmentFile.isEmpty())
+        qInfo().noquote() << "Configuration loaded from" << environmentFile;
+
+    ServiceManager serviceManager;
+    ScriptService scriptService;
+    ContainerService containerService;
+
+    if (serviceManager.databaseAvailable()) {
+        qInfo().noquote() << "PostgreSQL history enabled:"
+                          << serviceManager.databaseName();
+    } else {
+        qWarning().noquote() << "PostgreSQL history unavailable:"
+                             << serviceManager.databaseError();
+    }
+
+    qInfo().noquote() << "Script directory:" << scriptService.scriptDirectory();
 
     QQuickView view;
+    view.resize(1180, 760);
+    view.rootContext()->setContextProperty(QStringLiteral("serviceManager"),
+                                           &serviceManager);
+    view.rootContext()->setContextProperty(QStringLiteral("scriptService"),
+                                           &scriptService);
+    view.rootContext()->setContextProperty(QStringLiteral("containerService"),
+                                           &containerService);
     view.setSource(QUrl("qrc:/Main.qml"));
     view.setResizeMode(QQuickView::SizeRootObjectToView);
     view.setFlags(Qt::FramelessWindowHint);
     view.setColor(Qt::transparent);
-    view.setMinimumSize(QSize(640, 480));
+    view.setMinimumSize(QSize(820, 560));
     view.show();
 
     return app.exec();

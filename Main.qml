@@ -1,12 +1,16 @@
 import QtQuick
 import "qml/WindowComponents"
+import "qml/Pages"
 import "Constants"
 
 Rectangle {
     id: rootWindow
-    width: 640
-    height: 480
+    width: 1180
+    height: 760
     color: Colors.rootWindowColor
+
+    // Текущий раздел. При запуске открывается страница выбора вкладок.
+    property string currentPage: "home"
 
     readonly property int cornerRadius: 10
     readonly property bool windowDecorated: Window.window ? Window.window.visibility
@@ -27,6 +31,68 @@ Rectangle {
             left: parent.left
             right: parent.right
         }
+    }
+
+    HomePage {
+        id: homePage
+
+        visible: rootWindow.currentPage === "home"
+
+        anchors {
+            top: topWindowToolbar.bottom
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+        }
+
+        onOpenServices: rootWindow.currentPage = "services"
+        onOpenScripts: rootWindow.currentPage = "scripts"
+        onOpenContainers: rootWindow.currentPage = "containers"
+    }
+
+    ServicesPage {
+        id: servicesPage
+
+        visible: rootWindow.currentPage === "services"
+
+        anchors {
+            top: topWindowToolbar.bottom
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+        }
+
+        onHomeRequested: rootWindow.currentPage = "home"
+    }
+
+    ScriptsPage {
+        id: scriptsPage
+
+        visible: rootWindow.currentPage === "scripts"
+
+        anchors {
+            top: topWindowToolbar.bottom
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+        }
+
+        onHomeRequested: rootWindow.currentPage = "home"
+    }
+
+    ContainersPage {
+        id: containersPage
+
+        visible: rootWindow.currentPage === "containers"
+
+        anchors {
+            top: topWindowToolbar.bottom
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+        }
+
+        onHomeRequested: rootWindow.currentPage = "home"
     }
 
     WindowResizebleItem {
