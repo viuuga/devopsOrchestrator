@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QStringList>
 #include <QVector>
 
 #include "data/containerinfo.h"
@@ -44,6 +45,9 @@ private:
     void refreshAvailability();
     QVector<ContainerInfo> parseContainerList(const QByteArray &output,
                                               const QString &engine);
-    void runAction(const QString &engine, const QString &action,
-                   const QString &identifier);
+
+    // Запустить команду (от sudo через CommandRunner) и проверить код возврата.
+    static bool commandSucceeds(const QString &program,
+                                const QStringList &arguments,
+                                int timeoutMs);
 };

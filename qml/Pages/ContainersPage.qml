@@ -191,6 +191,12 @@ Item {
                 onActionRequested: function (id, action) {
                     containerService.containerAction(id, action)
                 }
+                onAttachScriptGroupRequested: function (id, groupId) {
+                    containerService.attachScriptGroup(id, groupId)
+                }
+                onDetachScriptGroupRequested: function (id, groupId) {
+                    containerService.detachScriptGroup(id, groupId)
+                }
             }
         }
 

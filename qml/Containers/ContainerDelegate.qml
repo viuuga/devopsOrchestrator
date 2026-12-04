@@ -15,8 +15,22 @@ Rectangle {
     property bool isRunning: modelData.state === "running"
 
     signal actionRequested(string id, string action)
+    signal attachScriptGroupRequested(string id, int groupId)
+    signal detachScriptGroupRequested(string id, int groupId)
 
-    height: 62
+    // Группы bash-скриптов, привязанные к контейнеру (из БД).
+    readonly property var attachedGroups: modelData.scriptGroups || []
+
+    function isAttached(groupId) {
+        for (var i = 0; i < attachedGroups.length; ++i)
+            if (attachedGroups[i].id === groupId)
+                return true
+        return false
+    }
+
+    height: 62 + scriptsRowHeight
+
+    readonly property int scriptsRowHeight: 24
     color: hoverArea.containsMouse ? Colors.itemHoverColor : "transparent"
 
     MouseArea {
@@ -174,6 +188,79 @@ Rectangle {
                 onClicked: containerDelegate.actionRequested(
                                containerDelegate.modelData.id, "rm")
             }
+        }
+    }
+
+    // Привязка групп bash-скриптов к контейнеру.
+    Flow {
+        id: scriptsFlow
+
+        anchors {
+            left: parent.left
+            leftMargin: 16
+            right: parent.right
+            rightMargin: 16
+            bottom: parent.bottom
+            bottomMargin: 5
+        }
+
+        spacing: 6
+
+        Text {
+            text: "Скрипты:"
+            color: Colors.secondaryTextColor
+            font.pixelSize: 9
+        }
+
+        Repeater {
+            model: containerService.scriptGroups
+
+            delegate: Rectangle {
+                required property var modelData
+
+                width: chipText.width + 18
+                height: 18
+                radius: 9
+
+                property bool attached:
+                    containerDelegate.isAttached(modelData.id)
+
+                color: attached ? Colors.chipActiveColor : Colors.chipColor
+                border.width: 1
+                border.color: attached ? Colors.accentColor
+                                       : Colors.panelBorderColor
+
+                Text {
+                    id: chipText
+
+                    anchors.centerIn: parent
+                    text: modelData.name + (attached ? "  ×" : "  +")
+                    color: Colors.primaryTextColor
+                    font.pixelSize: 9
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    enabled: !containerService.busy
+
+                    onClicked: {
+                        if (attached)
+                            containerDelegate.detachScriptGroupRequested(
+                                containerDelegate.modelData.id, modelData.id)
+                        else
+                            containerDelegate.attachScriptGroupRequested(
+                                containerDelegate.modelData.id, modelData.id)
+                    }
+                }
+            }
+        }
+
+        Text {
+            visible: containerService.scriptGroups.length === 0
+            text: "нет групп (создайте в «Bash-скрипты»)"
+            color: Colors.inactiveColor
+            font.pixelSize: 9
         }
     }
 

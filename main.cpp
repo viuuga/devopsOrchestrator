@@ -8,6 +8,7 @@
 #include "src/services/containerservice.h"
 #include "src/services/scriptservice.h"
 #include "src/services/servicemanager.h"
+#include "src/services/sudosession.h"
 
 int main(int argc, char *argv[])
 {
@@ -21,6 +22,10 @@ int main(int argc, char *argv[])
     const QString environmentFile = EnvLoader::loadDefault();
     if (!environmentFile.isEmpty())
         qInfo().noquote() << "Configuration loaded from" << environmentFile;
+
+    // Пароль sudo на текущую сессию. Должен пережить сервисы, поэтому
+    // создаётся раньше них и уничтожается последним.
+    SudoSession sudoSession;
 
     ServiceManager serviceManager;
     ScriptService scriptService;
@@ -44,6 +49,8 @@ int main(int argc, char *argv[])
                                            &scriptService);
     view.rootContext()->setContextProperty(QStringLiteral("containerService"),
                                            &containerService);
+    view.rootContext()->setContextProperty(QStringLiteral("sudoSession"),
+                                           &sudoSession);
     view.setSource(QUrl("qrc:/Main.qml"));
     view.setResizeMode(QQuickView::SizeRootObjectToView);
     view.setFlags(Qt::FramelessWindowHint);

@@ -6,6 +6,7 @@ Rectangle {
     id: field
 
     property alias text: input.text
+    property alias echoMode: input.echoMode
     property string placeholderText: ""
 
     signal accepted()

@@ -24,8 +24,49 @@ Qt 6 / QML приложение для управления службами Lin
   остановленные), запуск, остановка, перезапуск, удаление. Состояние
   опрашивается в фоновом потоке и хранится в таблице `CONTAINER`;
   интерфейс читает только из PostgreSQL.
+- Привязка групп bash-скриптов к контейнерам: к любому контейнеру можно
+  привязать одну или несколько групп `SCRIPT_GROUP` из раздела «Bash-скрипты»
+  и отвязать их. Связь хранится в `CONTAINER_SCRIPT_GROUP`
+  (`CONTAINER_Container_id` → `CONTAINER.Container_id`, `GROUP_ID` →
+  `SCRIPT_GROUP.GROUP_ID`, `ON DELETE CASCADE`). Это отражает идею таблицы
+  `CONTAINER_SCRIPT` из исходной `db_shema/ddl.txt`, но привязывает группы,
+  а не отдельные скрипты. Вся работа с этой связью — только через `dbWorker`
+  (SQL в `dbworker.cpp`).
 
 ### Как обновляются данные
+
+### Все внешние команды — от sudo
+
+Каждая команда, которую приложение вызывает во внешний процесс
+(`systemctl`, `docker`, `podman`, `bash` и любые будущие), запускается от
+`sudo`. Это сделано централизованно: единственная точка `CommandRunner`
+оборачивает каждый `QProcess::start`, а `QProcess` всегда создаётся и
+используется в фоновом потоке.
+
+Пароль sudo запрашивается **один раз за сессию приложения** через
+`SudoSession`. Он не пишется на диск и не попадает в командную строку:
+`CommandRunner` передаёт его процессу `sudo` через stdin (`-S`), а после
+выхода из приложения очищает. Пока пароль не введён, фоновый опрос
+`systemctl`/`docker`/`podman` приостановлен; после ввода интерфейс сам
+запускает обновление.
+
+- `DEVOPS_USE_SUDO` (по умолчанию `true`) — включить/выключить обёртку.
+  При `false` пароль не запрашивается, команды выполняются от текущего
+  пользователя (подходит для rootless Podman и пользователя в группе
+  `docker`).
+- `DEVOPS_SUDO_EXECUTABLE` (по умолчанию `sudo`) — путь/имя sudo.
+- `DEVOPS_SUDO_FLAGS` (по умолчанию `-n`) — доп. флаги через пробел для
+  случая, когда пароль ещё не введён. После ввода пароля приложение
+  использует `-k -S -p ""` и не зависит от `NOPASSWD`.
+
+> Если раньше настраивали `NOPASSWD`, старое правило лучше удалить. При
+> `NOPASSWD` sudo не читает пароль из stdin, и он может попасть в stdin
+> запускаемой команды (например, bash-скрипта).
+
+Проверка доступности `docker`/`podman` (`docker --version` / `podman
+--version`) тоже идёт через `sudo`, но проверяется код возврата после
+`waitForFinished`, а не `waitForStarted`: при запуске от sudo процесс sudo
+стартует даже если самой команды нет.
 
 `systemctl` вызывает только фоновый поток (`ServiceSystemWorker`):
 
@@ -57,7 +98,7 @@ Qt 6 / QML приложение для управления службами Lin
    исполняемое право. В PostgreSQL сохраняется только путь к файлу,
    название, описание и группа — тело в базу не попадает.
 3. Запуск выполняется в отдельном потоке (`ScriptWorker`): `bash <файл>`
-   с рабочим каталогом группы; `QProcess` в интерфейсном потоке
+   с рабочим каталогом группы; `QProcess` в отдельном потоке
    не создаётся. Итог (код возврата и вывод) показывается уведомлением.
 4. Группы и скрипты читаются из БД: при открытии раздела, после каждого
    действия и по кнопке «Обновить». При потере соединения списки
@@ -72,7 +113,8 @@ Qt 6 / QML приложение для управления службами Lin
 | Конфигурация | `AppConfig`, `EnvLoader` | чтение `.env`, значения по умолчанию |
 | Доступ к данным | `DatabaseSession`, `DatabaseTransaction`, `dbWorker`, `DatabaseMigrator` | подключение, весь SQL, транзакции, схема |
 | Домен | `ServiceState`, `ScriptGroup`, `ScriptInfo`, `ContainerInfo` | value object'ы строки, скрипта и контейнера |
-| Фоновый поток | `ServiceSystemWorker`, `ServicePoller`, `SystemctlParser`, `ServiceAction`, `SystemStateWriter`, `Systemctl`, `ScriptWorker`, `ContainerWorker` | `systemctl`, разбор вывода, очередь действий, запись в БД, запуск скриптов и контейнеров |
+| Безопасность | `SudoSession` | пароль sudo на время сессии, проверка и очистка |
+| Фоновый поток | `ServiceSystemWorker`, `ServicePoller`, `SystemctlParser`, `ServiceAction`, `SystemStateWriter`, `Systemctl`, `CommandRunner`, `ScriptWorker`, `ContainerWorker` | `systemctl`, разбор вывода, очередь действий, запись в БД, запуск скриптов и контейнеров |
 | Интерфейс | `ServiceManager`, `ServiceDatabaseReader`, `ServiceListController`, `ServiceModel`, `ServiceFilterModel`, `ScriptService`, `ContainerService` | чтение из БД, модель, фильтр, счётчики, скрипты, контейнеры |
 | QML | `Pages/*`, `Services/*`, `Scripts/*`, `Containers/*`, `CommonElements/*` | отображение и ввод |
 
@@ -155,13 +197,15 @@ cp .env.example .env
 Ручная миграция больше не обязательна, но файлы
 `db_shema/migrations/001_service_management.sql`,
 `db_shema/migrations/002_bash_scripts.sql` и
-`db_shema/migrations/003_containers.sql` можно применить вручную:
+`db_shema/migrations/003_containers.sql` и
+`db_shema/migrations/004_container_script_group.sql` можно применить вручную:
 
 ```bash
 psql -h localhost -p 5432 -U postgres -d project_1 \
      -f db_shema/migrations/001_service_management.sql \
      -f db_shema/migrations/002_bash_scripts.sql \
-     -f db_shema/migrations/003_containers.sql
+     -f db_shema/migrations/003_containers.sql \
+     -f db_shema/migrations/004_container_script_group.sql
 ```
 
 Что хранится:
@@ -177,7 +221,12 @@ psql -h localhost -p 5432 -U postgres -d project_1 \
   оно остаётся файлом в `<проект>/scripts`, в базу записывается только путь.
 - `CONTAINER` — по строке на контейнер Docker/Podman: `Container_id`,
   `Name`, `Image`, `Engine` (docker/podman), `State`, `Status`.
-  Обновляется фоновым опросом `docker ps -a` / `podman ps -a`.
+  Обновляется фоновым опросом `docker ps -a` / `podman ps -a`
+  (UPSERT по `Container_id`, исчезнувшие контейнеры удаляются).
+- `CONTAINER_SCRIPT_GROUP` — связь контейнер ↔ группа скриптов:
+  `CONTAINER_Container_id` + `GROUP_ID`, `PRIMARY KEY (CONTAINER_Container_id,
+  GROUP_ID)`, `ON DELETE CASCADE`. Привязки переживают повторную синхронизацию
+  `CONTAINER`.
 
 Без подключения к PostgreSQL интерфейс не показывает список служб:
 он сообщает об ошибке подключения и продолжает попытки подключиться.

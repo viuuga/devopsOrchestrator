@@ -2,6 +2,7 @@
 
 #include <QTimer>
 
+#include "services/commandrunner.h"
 #include "services/serviceaction.h"
 #include "services/systemctl.h"
 #include "services/systempoller.h"
@@ -85,6 +86,12 @@ void ServiceSystemWorker::shutdown()
 
 void ServiceSystemWorker::requestRefresh()
 {
+    // До ввода пароля sudo фоновый опрос невозможен: команды запускаются
+    // через sudo -n и завершатся ошибкой. После авторизации интерфейс
+    // попросит обновление ещё раз.
+    if (!CommandRunner::credentialsReady())
+        return;
+
     m_pollRequested = true;
 
     if (m_polling)
@@ -98,6 +105,11 @@ void ServiceSystemWorker::requestAction(const QString &unitName,
 {
     if (unitName.isEmpty() || action.isEmpty())
         return;
+
+    if (!CommandRunner::credentialsReady()) {
+        emit actionFinished(unitName, action, false, tr("Требуется пароль sudo."));
+        return;
+    }
 
     if ((m_actionRunning || m_hasPendingAction)
         && m_currentAction.unitName == unitName
@@ -173,6 +185,9 @@ void ServiceSystemWorker::updateActionState()
 void ServiceSystemWorker::startPoll()
 {
     if (m_polling || !m_poller)
+        return;
+
+    if (!CommandRunner::credentialsReady())
         return;
 
     m_pollRequested = false;

@@ -612,6 +612,28 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
         return false;
     }
 
+    // Снимок привязок групп к контейнерам, чтобы сохранить их при очистке.
+    QVector<QPair<QString, int>> savedLinks;
+    {
+        QSqlQuery snap(db);
+        if (!snap.exec(QStringLiteral(
+                "SELECT CONTAINER_Container_id, GROUP_ID FROM CONTAINER_SCRIPT_GROUP"))) {
+            m_error = snap.lastError().text();
+            transaction.rollback();
+            return false;
+        }
+        while (snap.next())
+            savedLinks.append(qMakePair(snap.value(0).toString(), snap.value(1).toInt()));
+    }
+
+    // Очистка таблицы (привязки удаляются каскадно; восстановим ниже).
+    QSqlQuery clearLinks(db);
+    if (!clearLinks.exec(QStringLiteral("DELETE FROM CONTAINER_SCRIPT_GROUP"))) {
+        m_error = clearLinks.lastError().text();
+        transaction.rollback();
+        return false;
+    }
+
     QSqlQuery clear(db);
     if (!clear.exec(QStringLiteral("DELETE FROM CONTAINER"))) {
         m_error = clear.lastError().text();
@@ -620,10 +642,14 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
     }
 
     QSqlQuery insert(db);
-    insert.prepare(QStringLiteral(
-        "INSERT INTO CONTAINER "
-        "(Container_id, Name, Image, Engine, State, Status) "
-        "VALUES (:container_id, :name, :image, :engine, :state, :status)"));
+    if (!insert.prepare(QStringLiteral(
+            "INSERT INTO CONTAINER "
+            "(Container_id, Name, Image, Engine, State, Status) "
+            "VALUES (:container_id, :name, :image, :engine, :state, :status)"))) {
+        m_error = insert.lastError().text();
+        transaction.rollback();
+        return false;
+    }
 
     for (const ContainerInfo &container : containers) {
         insert.bindValue(QStringLiteral(":container_id"), container.id);
@@ -640,12 +666,118 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
         }
     }
 
+    // Восстановить привязки групп для контейнеров, которые остались.
+    QSqlQuery restore(db);
+    if (!restore.prepare(QStringLiteral(
+            "INSERT INTO CONTAINER_SCRIPT_GROUP (CONTAINER_Container_id, GROUP_ID) "
+            "SELECT :container_id, :group_id "
+            "WHERE EXISTS (SELECT 1 FROM CONTAINER WHERE Container_id = :container_id) "
+            "  AND EXISTS (SELECT 1 FROM SCRIPT_GROUP WHERE GROUP_ID = :group_id)"))) {
+        m_error = restore.lastError().text();
+        transaction.rollback();
+        return false;
+    }
+    for (const QPair<QString, int> &link : savedLinks) {
+        restore.bindValue(QStringLiteral(":container_id"), link.first);
+        restore.bindValue(QStringLiteral(":group_id"), link.second);
+        if (!restore.exec()) {
+            m_error = restore.lastError().text();
+            transaction.rollback();
+            return false;
+        }
+    }
+
     if (!transaction.commit()) {
         m_error = QStringLiteral("Не удалось зафиксировать транзакцию: %1")
                       .arg(transaction.lastError());
         return false;
     }
     return true;
+}
+
+bool dbWorker::attachScriptGroup(const QString &containerId, int groupId)
+{
+    m_error.clear();
+
+    if (containerId.isEmpty() || groupId <= 0) {
+        m_error = QStringLiteral("Некорректный контейнер или группа.");
+        return false;
+    }
+
+    if (!ensureOpen()) {
+        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        return false;
+    }
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "INSERT INTO CONTAINER_SCRIPT_GROUP (CONTAINER_Container_id, GROUP_ID) "
+        "VALUES (:container_id, :group_id) "
+        "ON CONFLICT (CONTAINER_Container_id, GROUP_ID) DO NOTHING"));
+    query.bindValue(QStringLiteral(":container_id"), shortened(containerId, 500));
+    query.bindValue(QStringLiteral(":group_id"), groupId);
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool dbWorker::detachScriptGroup(const QString &containerId, int groupId)
+{
+    m_error.clear();
+
+    if (!ensureOpen()) {
+        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        return false;
+    }
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "DELETE FROM CONTAINER_SCRIPT_GROUP "
+        "WHERE CONTAINER_Container_id = :container_id AND GROUP_ID = :group_id"));
+    query.bindValue(QStringLiteral(":container_id"), containerId);
+    query.bindValue(QStringLiteral(":group_id"), groupId);
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+QVector<ScriptGroup> dbWorker::loadContainerScriptGroups(const QString &containerId)
+{
+    QVector<ScriptGroup> list;
+    m_error.clear();
+
+    if (!ensureOpen())
+        return list;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "SELECT g.GROUP_ID, g.Name, g.Work_directory, g.Description "
+        "FROM SCRIPT_GROUP g "
+        "JOIN CONTAINER_SCRIPT_GROUP c ON c.GROUP_ID = g.GROUP_ID "
+        "WHERE c.CONTAINER_Container_id = :container_id "
+        "ORDER BY g.Name"));
+    query.bindValue(QStringLiteral(":container_id"), containerId);
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return list;
+    }
+
+    while (query.next()) {
+        ScriptGroup group;
+        group.id = query.value(0).toInt();
+        group.name = query.value(1).toString();
+        group.workDirectory = query.value(2).toString();
+        group.description = query.value(3).toString();
+        list.append(group);
+    }
+    return list;
 }
 
 bool dbWorker::prepareSchema(bool autoMigrate)

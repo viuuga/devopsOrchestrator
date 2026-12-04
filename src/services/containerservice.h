@@ -21,6 +21,8 @@ class ContainerService : public QObject
     Q_OBJECT
 
     Q_PROPERTY(QVariantList containers READ containers NOTIFY containersChanged)
+    // Все группы bash-скриптов (SCRIPT_GROUP) для привязки к контейнерам.
+    Q_PROPERTY(QVariantList scriptGroups READ scriptGroups NOTIFY scriptGroupsChanged)
     Q_PROPERTY(bool dockerAvailable READ dockerAvailable NOTIFY enginesChanged)
     Q_PROPERTY(bool podmanAvailable READ podmanAvailable NOTIFY enginesChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
@@ -34,6 +36,7 @@ public:
     ~ContainerService() override;
 
     QVariantList containers() const;
+    QVariantList scriptGroups() const;
 
     bool dockerAvailable() const;
     bool podmanAvailable() const;
@@ -51,8 +54,15 @@ public:
     Q_INVOKABLE void containerAction(const QString &id,
                                      const QString &action);
 
+    // Привязать / отвязать группу bash-скриптов (SCRIPT_GROUP) к контейнеру.
+    Q_INVOKABLE void attachScriptGroup(const QString &containerId, int groupId);
+    Q_INVOKABLE void detachScriptGroup(const QString &containerId, int groupId);
+    // Группы, привязанные к конкретному контейнеру.
+    Q_INVOKABLE QVariantList attachedScriptGroups(const QString &containerId) const;
+
 signals:
     void containersChanged();
+    void scriptGroupsChanged();
     void enginesChanged();
     void busyChanged();
     void databaseChanged();
@@ -77,6 +87,7 @@ private:
     void setLastError(const QString &error);
     void setBusy(bool busy);
     void rebuildContainers(const QVector<ContainerInfo> &containers);
+    void reloadScriptGroups();
 
     AppConfig m_config;
     dbWorker m_db;
@@ -89,6 +100,7 @@ private:
     bool m_dockerAvailable = false;
     bool m_podmanAvailable = false;
     bool m_busy = false;
+    QVariantList m_scriptGroups;
     bool m_databaseKnown = false;
     bool m_lastDatabaseAvailable = false;
     QString m_lastDatabaseError;

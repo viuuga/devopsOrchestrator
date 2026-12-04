@@ -80,6 +80,7 @@ bool DatabaseMigrator::migrate()
     ensureScriptGroupIdGenerator(problems);
     ensureScriptIdGenerator(problems);
     ensureContainerTable(problems);
+    ensureContainerScriptGroupTable(problems);
 
     if (!problems.isEmpty()) {
         m_lastError = QStringLiteral("Схема БД подготовлена не полностью: %1")
@@ -412,28 +413,74 @@ void DatabaseMigrator::ensureContainerTable(QStringList &problems)
                 "Created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
             &problems);
 
+    // Таблица могла существовать ранее (например, из db_shema/ddl.txt или
+    // старой миграции 003): CREATE TABLE IF NOT EXISTS НЕ добавит недостающие
+    // столбцы. Без этого INSERT ... (Container_id, Name, Image, Engine, State,
+    // Status) падает с 42703: column "image" does not exist.
+    execute(QStringLiteral(
+                "ALTER TABLE CONTAINER ADD COLUMN IF NOT EXISTS ID INTEGER"),
+            &problems);
+    execute(QStringLiteral(
+                "ALTER TABLE CONTAINER ADD COLUMN IF NOT EXISTS Container_id VARCHAR(500)"),
+            &problems);
+    execute(QStringLiteral(
+                "ALTER TABLE CONTAINER ADD COLUMN IF NOT EXISTS Name VARCHAR(500)"),
+            &problems);
+    execute(QStringLiteral(
+                "ALTER TABLE CONTAINER ADD COLUMN IF NOT EXISTS Image VARCHAR(1000)"),
+            &problems);
+    execute(QStringLiteral(
+                "ALTER TABLE CONTAINER ADD COLUMN IF NOT EXISTS Engine VARCHAR(32)"),
+            &problems);
+    execute(QStringLiteral(
+                "ALTER TABLE CONTAINER ADD COLUMN IF NOT EXISTS State VARCHAR(64)"),
+            &problems);
+    execute(QStringLiteral(
+                "ALTER TABLE CONTAINER ADD COLUMN IF NOT EXISTS Status VARCHAR(200)"),
+            &problems);
+    execute(QStringLiteral(
+                "ALTER TABLE CONTAINER ADD COLUMN IF NOT EXISTS Created_at "
+                "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"),
+            &problems);
+
+    // Старая схема db_shema/ddl.txt требовала IMAGE_Image_ID NOT NULL,
+    // а вставка контейнеров его не заполняет.
+    execute(QStringLiteral(
+                "DO $outer$ BEGIN "
+                "IF EXISTS (SELECT 1 FROM information_schema.columns "
+                "           WHERE table_schema = ANY (current_schemas(false)) "
+                "             AND table_name = 'container' "
+                "             AND column_name = 'image_image_id') THEN "
+                "    ALTER TABLE CONTAINER ALTER COLUMN IMAGE_Image_ID DROP NOT NULL; "
+                "END IF; "
+                "END $outer$"),
+            &problems);
+
     execute(QStringLiteral(
                 "CREATE SEQUENCE IF NOT EXISTS CONTAINER_ID_SEQ START WITH 1"),
             &problems);
 
     execute(QStringLiteral(
-                "DO $$ BEGIN "
-                "IF NOT EXISTS (SELECT 1 FROM pg_constraint "
-                "               WHERE conname = 'container_id_trg') THEN "
-                "    CREATE OR REPLACE FUNCTION fn_container_id() "
-                "    RETURNS TRIGGER AS $$ "
-                "    BEGIN "
-                "        IF NEW.ID IS NULL THEN "
-                "            NEW.ID := nextval('container_id_seq'); "
-                "        END IF; "
-                "        RETURN NEW; "
-                "    END; "
-                "    $$ LANGUAGE plpgsql; "
-                "    CREATE TRIGGER CONTAINER_ID_TRG "
-                "    BEFORE INSERT ON CONTAINER "
-                "    FOR EACH ROW EXECUTE FUNCTION fn_container_id(); "
-                "END IF; "
-                "END $$"),
+                "CREATE OR REPLACE FUNCTION fn_container_id() "
+                "RETURNS TRIGGER AS $$ "
+                "BEGIN "
+                "    IF NEW.ID IS NULL THEN "
+                "        NEW.ID := nextval('container_id_seq'); "
+                "    END IF; "
+                "    RETURN NEW; "
+                "END; "
+                "$$ LANGUAGE plpgsql"),
+            &problems);
+
+    // Триггеры не хранятся в pg_constraint: проверка по conname всегда
+    // ложна. Создаём идемпотентно через DROP TRIGGER IF EXISTS.
+    execute(QStringLiteral(
+                "DROP TRIGGER IF EXISTS CONTAINER_ID_TRG ON CONTAINER"),
+            &problems);
+    execute(QStringLiteral(
+                "CREATE TRIGGER CONTAINER_ID_TRG "
+                "BEFORE INSERT ON CONTAINER "
+                "FOR EACH ROW EXECUTE FUNCTION fn_container_id()"),
             &problems);
 
     execute(QStringLiteral(
@@ -450,6 +497,49 @@ void DatabaseMigrator::ensureContainerTable(QStringList &problems)
     execute(QStringLiteral(
                 "CREATE INDEX IF NOT EXISTS CONTAINER_STATE_IDX "
                 "ON CONTAINER (State)"),
+            &problems);
+}
+
+void DatabaseMigrator::ensureContainerScriptGroupTable(QStringList &problems)
+{
+    // Привязка групп bash-скриптов к контейнерам. Соответствует идее
+    // CONTAINER_SCRIPT из db_shema/ddl.txt, но связывает CONTAINER.Container_id
+    // с SCRIPT_GROUP.GROUP_ID.
+    execute(QStringLiteral(
+                "CREATE TABLE IF NOT EXISTS CONTAINER_SCRIPT_GROUP ("
+                "CONTAINER_Container_id VARCHAR(500) NOT NULL, "
+                "GROUP_ID INTEGER NOT NULL, "
+                "Created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                "PRIMARY KEY (CONTAINER_Container_id, GROUP_ID))"),
+            &problems);
+
+    execute(QStringLiteral(
+                "DO $$ BEGIN "
+                "IF NOT EXISTS (SELECT 1 FROM pg_constraint "
+                "               WHERE conname = 'container_script_group_container_fk') THEN "
+                "    ALTER TABLE CONTAINER_SCRIPT_GROUP "
+                "    ADD CONSTRAINT CONTAINER_SCRIPT_GROUP_CONTAINER_FK "
+                "    FOREIGN KEY (CONTAINER_Container_id) "
+                "    REFERENCES CONTAINER (Container_id) ON DELETE CASCADE; "
+                "END IF; "
+                "END $$"),
+            &problems);
+
+    execute(QStringLiteral(
+                "DO $$ BEGIN "
+                "IF NOT EXISTS (SELECT 1 FROM pg_constraint "
+                "               WHERE conname = 'container_script_group_group_fk') THEN "
+                "    ALTER TABLE CONTAINER_SCRIPT_GROUP "
+                "    ADD CONSTRAINT CONTAINER_SCRIPT_GROUP_GROUP_FK "
+                "    FOREIGN KEY (GROUP_ID) "
+                "    REFERENCES SCRIPT_GROUP (GROUP_ID) ON DELETE CASCADE; "
+                "END IF; "
+                "END $$"),
+            &problems);
+
+    execute(QStringLiteral(
+                "CREATE INDEX IF NOT EXISTS CONTAINER_SCRIPT_GROUP_GROUP_IDX "
+                "ON CONTAINER_SCRIPT_GROUP (GROUP_ID)"),
             &problems);
 }
 

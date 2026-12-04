@@ -11,6 +11,7 @@
 #include <algorithm>
 
 #include "data/databasemigrator.h"
+#include "services/commandrunner.h"
 #include "services/scriptworker.h"
 
 namespace {
@@ -305,6 +306,11 @@ bool ScriptService::createScript(int groupId, const QString &name,
 
 void ScriptService::runScript(int scriptId)
 {
+    if (!CommandRunner::credentialsReady()) {
+        setLastError(tr("Требуется пароль sudo."));
+        return;
+    }
+
     const auto it = std::find_if(m_scriptList.cbegin(), m_scriptList.cend(),
                                  [scriptId](const ScriptInfo &script) {
                                      return script.id == scriptId;

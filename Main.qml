@@ -1,4 +1,5 @@
 import QtQuick
+import "qml/CommonElements"
 import "qml/WindowComponents"
 import "qml/Pages"
 import "Constants"
@@ -31,6 +32,8 @@ Rectangle {
             left: parent.left
             right: parent.right
         }
+
+        onSudoLoginRequested: sudoPasswordDialog.open()
     }
 
     HomePage {
@@ -93,6 +96,43 @@ Rectangle {
         }
 
         onHomeRequested: rootWindow.currentPage = "home"
+    }
+
+    SudoPasswordDialog {
+        id: sudoPasswordDialog
+
+        anchors.fill: parent
+        z: 100
+        busy: sudoSession.busy
+        onAccepted: function (password) {
+            sudoSession.authenticate(password)
+        }
+        onCancelled: sudoPasswordDialog.close()
+    }
+
+    Connections {
+        target: sudoSession
+
+        function onAuthenticatedChanged() {
+            if (!sudoSession.authenticated)
+                return
+
+            sudoPasswordDialog.close()
+            // После авторизации запускаем фоновый опрос, который был
+            // отложен до появления пароля.
+            serviceManager.refresh()
+            containerService.refresh()
+        }
+
+        function onAuthenticationFailed(message) {
+            sudoPasswordDialog.showError(message)
+        }
+    }
+
+    Component.onCompleted: {
+        // callLater: окно уже показано, и поле пароля получает фокус.
+        if (sudoSession.required && !sudoSession.authenticated)
+            Qt.callLater(function () { sudoPasswordDialog.open() })
     }
 
     WindowResizebleItem {

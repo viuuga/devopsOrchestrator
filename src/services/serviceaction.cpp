@@ -1,5 +1,6 @@
 #include "serviceaction.h"
 
+#include "commandrunner.h"
 #include "systemctl.h"
 
 namespace {
@@ -37,10 +38,15 @@ void ServiceAction::run(const QString &action, const QString &unitName)
         return;
     }
 
+    if (!CommandRunner::credentialsReady()) {
+        emit completed(false, tr("Требуется пароль sudo."));
+        return;
+    }
+
     m_running = true;
-    m_process.setProgram(Systemctl::executable());
-    m_process.setArguments(Systemctl::actionArguments(action, unitName));
-    m_process.start();
+
+    const QStringList arguments = Systemctl::actionArguments(action, unitName);
+    CommandRunner::start(m_process, Systemctl::executable(), arguments);
     m_timeoutTimer.start(actionTimeoutMs);
 }
 

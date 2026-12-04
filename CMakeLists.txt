@@ -37,6 +37,10 @@ qt_add_executable(appproject_1
     src/services/servicelistcontroller.cpp
     src/services/systemctl.h
     src/services/systemctl.cpp
+    src/services/commandrunner.h
+    src/services/commandrunner.cpp
+    src/services/sudosession.h
+    src/services/sudosession.cpp
     src/services/systemctlparser.h
     src/services/systemctlparser.cpp
     src/services/systempoller.h
@@ -87,6 +91,7 @@ qt_add_resources(appproject_1 "app"
         qml/CommonElements/SearchField.qml
         qml/CommonElements/InputField.qml
         qml/CommonElements/ServiceDelegate.qml
+        qml/CommonElements/SudoPasswordDialog.qml
 
         qml/Services/ServicesToolbar.qml
         qml/Services/StateFilterBar.qml

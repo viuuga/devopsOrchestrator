@@ -2,6 +2,7 @@
 
 #include <QStringList>
 
+#include "commandrunner.h"
 #include "systemctl.h"
 #include "systemctlparser.h"
 
@@ -34,6 +35,11 @@ void ServicePoller::startPoll()
 {
     if (m_polling)
         return;
+
+    if (!CommandRunner::credentialsReady()) {
+        emit pollCompleted({}, false, tr("Требуется пароль sudo."));
+        return;
+    }
 
     if (!Systemctl::isAvailable()) {
         emit pollCompleted({}, false,
@@ -70,7 +76,7 @@ void ServicePoller::startStep(int step)
         ? Systemctl::listUnitFilesArguments()
         : Systemctl::listUnitsArguments();
 
-    m_process.start(Systemctl::executable(), arguments);
+    CommandRunner::start(m_process, Systemctl::executable(), arguments);
     m_timeoutTimer.start(pollTimeoutMs);
 }
 

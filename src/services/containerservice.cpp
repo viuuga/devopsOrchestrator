@@ -3,6 +3,7 @@
 #include <QVariantMap>
 
 #include "data/dbworker.h"
+#include "services/commandrunner.h"
 #include "services/containerworker.h"
 
 namespace {
@@ -54,6 +55,11 @@ QVariantList ContainerService::containers() const
     return m_containers;
 }
 
+QVariantList ContainerService::scriptGroups() const
+{
+    return m_scriptGroups;
+}
+
 bool ContainerService::dockerAvailable() const
 {
     return m_dockerAvailable;
@@ -91,6 +97,11 @@ QString ContainerService::lastError() const
 
 void ContainerService::refresh()
 {
+    // До ввода пароля sudo опрос docker/podman невозможен. После
+    // авторизации интерфейс вызовет refresh повторно.
+    if (!CommandRunner::credentialsReady())
+        return;
+
     if (!ensureConnected()) {
         if (!m_containers.isEmpty()) {
             m_containers.clear();
@@ -109,6 +120,11 @@ void ContainerService::refresh()
 void ContainerService::containerAction(const QString &id,
                                        const QString &action)
 {
+    if (!CommandRunner::credentialsReady()) {
+        setLastError(tr("Требуется пароль sudo."));
+        return;
+    }
+
     QString engine;
     QString identifier;
 
@@ -164,6 +180,7 @@ void ContainerService::onContainersPolled(
     }
 
     rebuildContainers(stored);
+    reloadScriptGroups();
     setLastError(QString());
     updateDatabaseState();
 }
@@ -266,6 +283,84 @@ void ContainerService::setBusy(bool busy)
     emit busyChanged();
 }
 
+void ContainerService::attachScriptGroup(const QString &containerId, int groupId)
+{
+    if (containerId.isEmpty() || groupId <= 0)
+        return;
+
+    if (!ensureConnected()) {
+        setLastError(tr("Нет подключения к PostgreSQL: %1").arg(m_db.lastError()));
+        return;
+    }
+
+    if (!m_db.attachScriptGroup(containerId, groupId)) {
+        setLastError(m_db.lastError());
+        return;
+    }
+
+    setLastError(QString());
+    // Перечитать контейнеры и привязки.
+    refresh();
+}
+
+void ContainerService::detachScriptGroup(const QString &containerId, int groupId)
+{
+    if (containerId.isEmpty() || groupId <= 0)
+        return;
+
+    if (!ensureConnected()) {
+        setLastError(tr("Нет подключения к PostgreSQL: %1").arg(m_db.lastError()));
+        return;
+    }
+
+    if (!m_db.detachScriptGroup(containerId, groupId)) {
+        setLastError(m_db.lastError());
+        return;
+    }
+
+    setLastError(QString());
+    refresh();
+}
+
+QVariantList ContainerService::attachedScriptGroups(const QString &containerId) const
+{
+    QVariantList result;
+
+    for (const QVariant &variant : m_containers) {
+        const QVariantMap map = variant.toMap();
+        if (map.value(QStringLiteral("id")).toString() != containerId)
+            continue;
+
+        const QVariantList groups = map.value(QStringLiteral("scriptGroups")).toList();
+        for (const QVariant &group : groups)
+            result.append(group);
+        break;
+    }
+
+    return result;
+}
+
+void ContainerService::reloadScriptGroups()
+{
+    QVariantList list;
+
+    if (m_db.isOpen()) {
+        const QVector<ScriptGroup> groups = m_db.loadScriptGroups();
+        list.reserve(groups.size());
+        for (const ScriptGroup &group : groups) {
+            QVariantMap map;
+            map.insert(QStringLiteral("id"), group.id);
+            map.insert(QStringLiteral("name"), group.name);
+            map.insert(QStringLiteral("workDirectory"), group.workDirectory);
+            map.insert(QStringLiteral("description"), group.description);
+            list.append(map);
+        }
+    }
+
+    m_scriptGroups = list;
+    emit scriptGroupsChanged();
+}
+
 void ContainerService::rebuildContainers(const QVector<ContainerInfo> &containers)
 {
     QVariantList list;
@@ -279,6 +374,20 @@ void ContainerService::rebuildContainers(const QVector<ContainerInfo> &container
         map.insert(QStringLiteral("engine"), container.engine);
         map.insert(QStringLiteral("state"), container.state);
         map.insert(QStringLiteral("status"), container.status);
+
+        QVariantList scriptGroups;
+        const QVector<ScriptGroup> attached = m_db.loadContainerScriptGroups(container.id);
+        scriptGroups.reserve(attached.size());
+        for (const ScriptGroup &group : attached) {
+            QVariantMap groupMap;
+            groupMap.insert(QStringLiteral("id"), group.id);
+            groupMap.insert(QStringLiteral("name"), group.name);
+            groupMap.insert(QStringLiteral("workDirectory"), group.workDirectory);
+            groupMap.insert(QStringLiteral("description"), group.description);
+            scriptGroups.append(groupMap);
+        }
+        map.insert(QStringLiteral("scriptGroups"), scriptGroups);
+
         list.append(map);
     }
 

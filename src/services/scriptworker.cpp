@@ -2,6 +2,8 @@
 
 #include <QProcess>
 
+#include "commandrunner.h"
+
 ScriptWorker::ScriptWorker(int timeoutMs, QObject *parent)
     : QObject(parent)
     , m_timeoutMs(timeoutMs)
@@ -11,12 +13,18 @@ ScriptWorker::ScriptWorker(int timeoutMs, QObject *parent)
 void ScriptWorker::runScript(const QString &filePath,
                              const QString &workingDirectory)
 {
+    if (!CommandRunner::credentialsReady()) {
+        emit finished(filePath, -1, QString(),
+                      tr("Требуется пароль sudo."));
+        return;
+    }
+
     QProcess process;
 
     if (!workingDirectory.isEmpty())
         process.setWorkingDirectory(workingDirectory);
 
-    process.start(QStringLiteral("bash"), QStringList() << filePath);
+    CommandRunner::start(process, QStringLiteral("bash"), QStringList() << filePath);
 
     if (!process.waitForStarted(10000)) {
         emit finished(filePath, -1, QString(),

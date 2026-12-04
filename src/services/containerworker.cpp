@@ -6,10 +6,14 @@
 #include <QProcess>
 #include <QStringList>
 
+#include "commandrunner.h"
+
 ContainerWorker::ContainerWorker(QObject *parent)
     : QObject(parent)
 {
-    refreshAvailability();
+    // QProcess нельзя запускать здесь: конструктор выполняется в
+    // интерфейсном потоке. Доступность движков проверяется в
+    // pollContainers() уже в фоновом потоке.
 }
 
 bool ContainerWorker::dockerAvailable() const
@@ -22,18 +26,36 @@ bool ContainerWorker::podmanAvailable() const
     return m_podmanAvailable;
 }
 
+bool ContainerWorker::commandSucceeds(const QString &program,
+                                      const QStringList &arguments,
+                                      int timeoutMs)
+{
+    QProcess process;
+    CommandRunner::start(process, program, arguments);
+
+    // При запуске от sudo `waitForStarted` не гарантирует, что сама команда
+    // существует и отработала: sudo стартует в любом случае. Проверяем код
+    // возврата после завершения.
+    if (!process.waitForFinished(timeoutMs)) {
+        process.kill();
+        process.waitForFinished(1000);
+        return false;
+    }
+
+    return process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
+}
+
 void ContainerWorker::refreshAvailability()
 {
     m_dockerAvailable = false;
     m_podmanAvailable = false;
 
-    QProcess docker;
-    docker.start(QStringLiteral("docker"), QStringList() << QStringLiteral("--version"));
-    m_dockerAvailable = docker.waitForStarted(2000);
-
-    QProcess podman;
-    podman.start(QStringLiteral("podman"), QStringList() << QStringLiteral("--version"));
-    m_podmanAvailable = podman.waitForStarted(2000);
+    m_dockerAvailable = commandSucceeds(QStringLiteral("docker"),
+                                        QStringList() << QStringLiteral("--version"),
+                                        5000);
+    m_podmanAvailable = commandSucceeds(QStringLiteral("podman"),
+                                        QStringList() << QStringLiteral("--version"),
+                                        5000);
 }
 
 QVector<ContainerInfo> ContainerWorker::parseContainerList(
@@ -95,17 +117,22 @@ QVector<ContainerInfo> ContainerWorker::parseContainerList(
 
 void ContainerWorker::pollContainers()
 {
+    if (!CommandRunner::credentialsReady()) {
+        emit containersPolled({}, false, false);
+        return;
+    }
+
     refreshAvailability();
 
     QVector<ContainerInfo> all;
 
     if (m_dockerAvailable) {
         QProcess process;
-        process.start(QStringLiteral("docker"),
-                      QStringList() << QStringLiteral("ps")
-                                    << QStringLiteral("-a")
-                                    << QStringLiteral("--format")
-                                    << QStringLiteral("{{json .}}"));
+        CommandRunner::start(process, QStringLiteral("docker"),
+                             QStringList() << QStringLiteral("ps")
+                                           << QStringLiteral("-a")
+                                           << QStringLiteral("--format")
+                                           << QStringLiteral("{{json .}}"));
         if (process.waitForFinished(30000))
             all.append(parseContainerList(
                 process.readAllStandardOutput(), QStringLiteral("docker")));
@@ -117,11 +144,11 @@ void ContainerWorker::pollContainers()
 
     if (m_podmanAvailable) {
         QProcess process;
-        process.start(QStringLiteral("podman"),
-                      QStringList() << QStringLiteral("ps")
-                                    << QStringLiteral("-a")
-                                    << QStringLiteral("--format")
-                                    << QStringLiteral("{{json .}}"));
+        CommandRunner::start(process, QStringLiteral("podman"),
+                             QStringList() << QStringLiteral("ps")
+                                           << QStringLiteral("-a")
+                                           << QStringLiteral("--format")
+                                           << QStringLiteral("{{json .}}"));
         if (process.waitForFinished(30000))
             all.append(parseContainerList(
                 process.readAllStandardOutput(), QStringLiteral("podman")));
@@ -138,6 +165,11 @@ void ContainerWorker::containerAction(const QString &engine,
                                       const QString &action,
                                       const QString &identifier)
 {
+    if (!CommandRunner::credentialsReady()) {
+        emit containerActionFinished(false, tr("Требуется пароль sudo."));
+        return;
+    }
+
     if (engine != QStringLiteral("docker") && engine != QStringLiteral("podman")) {
         emit containerActionFinished(false, tr("Неизвестный движок контейнеров: %1").arg(engine));
         return;
@@ -153,7 +185,7 @@ void ContainerWorker::containerAction(const QString &engine,
     }
 
     QProcess process;
-    process.start(engine, QStringList() << action << identifier);
+    CommandRunner::start(process, engine, QStringList() << action << identifier);
 
     if (!process.waitForStarted(10000)) {
         emit containerActionFinished(

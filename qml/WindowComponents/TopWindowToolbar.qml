@@ -7,6 +7,8 @@ import "../../Constants"
 Rectangle {
     id: topWindowToolbar
 
+    signal sudoLoginRequested()
+
     color: Colors.topToolbarColor
 
     topLeftRadius: parent.radius
@@ -49,6 +51,8 @@ Rectangle {
     }
 
     Text {
+        id: titleLabel
+
         text: StringConsts.title
         color: "black"
         font.pixelSize: 12
@@ -60,6 +64,22 @@ Rectangle {
         }
 
         height: parent.height
+    }
+
+    ActionButton {
+        id: sudoLoginButton
+
+        visible: sudoSession.required && !sudoSession.authenticated
+        anchors {
+            left: titleLabel.right
+            leftMargin: 12
+            verticalCenter: parent.verticalCenter
+        }
+
+        height: 22
+        compact: true
+        text: "Ввести пароль sudo"
+        onClicked: topWindowToolbar.sudoLoginRequested()
     }
 
     function hideButtons() {

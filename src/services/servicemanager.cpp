@@ -6,6 +6,7 @@
 #include <QThread>
 #include <QVector>
 
+#include "services/commandrunner.h"
 #include "services/servicedatabasereader.h"
 #include "services/servicesystemworker.h"
 
@@ -175,6 +176,10 @@ void ServiceManager::setStateFilter(const QString &filter)
 
 void ServiceManager::refresh()
 {
+    // До ввода пароля sudo опрос systemctl невозможен.
+    if (!CommandRunner::credentialsReady())
+        return;
+
     // Не читаем systemctl из интерфейсного потока: просим фоновый поток
     // выполнить внеплановый опрос и записать результат в БД.
     emit refreshRequested();
@@ -226,6 +231,12 @@ void ServiceManager::disableService(const QString &unitName)
 void ServiceManager::enqueueAction(const QString &unitName,
                                    const QString &action)
 {
+    if (!CommandRunner::credentialsReady()) {
+        emit actionFinished(unitName, action, false,
+                            tr("Требуется пароль sudo."));
+        return;
+    }
+
     if (!isKnownUnit(unitName)) {
         emit actionFinished(unitName, action, false,
                             tr("Служба не найдена в списке доступных служб."));

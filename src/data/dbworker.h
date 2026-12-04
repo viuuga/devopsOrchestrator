@@ -60,9 +60,17 @@ public:
     // -------- Контейнеры --------
     QVector<ContainerInfo> loadContainers();
 
-    // Полная замена содержимого таблицы CONTAINER текущим снимком
-    // docker ps -a / podman ps -a.
+    // Синхронизировать таблицу CONTAINER текущим снимком docker ps -a /
+    // podman ps -a: UPSERT по Container_id + удаление исчезнувших контейнеров.
+    // Привязки групп (CONTAINER_SCRIPT_GROUP) к оставшимся контейнерам
+    // сохраняются.
     bool syncContainers(const QVector<ContainerInfo> &containers);
+
+    // -------- Привязка групп bash-скриптов к контейнерам --------
+    // Группы привязываются к Container_id; всё через CONTAINER_SCRIPT_GROUP.
+    bool attachScriptGroup(const QString &containerId, int groupId);
+    bool detachScriptGroup(const QString &containerId, int groupId);
+    QVector<ScriptGroup> loadContainerScriptGroups(const QString &containerId);
 
     // -------- Запись состояния системы --------
     // Полная синхронизация состояния systemd в БД в одной транзакции.
