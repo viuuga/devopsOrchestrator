@@ -15,6 +15,7 @@ Rectangle {
     property bool isRunning: modelData.state === "running"
 
     signal actionRequested(string id, string action)
+    signal openRequested(string id)
     signal attachScriptGroupRequested(string id, int groupId)
     signal detachScriptGroupRequested(string id, int groupId)
 
@@ -38,6 +39,10 @@ Rectangle {
 
         anchors.fill: parent
         hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+
+        // Нажатие по карточке (не по кнопкам) открывает отдельную страницу контейнера.
+        onClicked: containerDelegate.openRequested(containerDelegate.modelData.id)
     }
 
     Rectangle {

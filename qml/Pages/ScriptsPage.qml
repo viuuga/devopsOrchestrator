@@ -15,6 +15,7 @@ Item {
     property bool notificationIsError: false
 
     signal homeRequested()
+    signal openScriptRequested(int scriptId)
 
     function showNotification(text, isError) {
         if (!text)
@@ -196,6 +197,10 @@ Item {
 
             onRemoveRequested: function (scriptId) {
                 scriptService.removeScript(scriptId)
+            }
+
+            onOpenRequested: function (scriptId) {
+                scriptsPage.openScriptRequested(scriptId)
             }
         }
     }

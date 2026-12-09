@@ -612,40 +612,18 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
         return false;
     }
 
-    // Снимок привязок групп к контейнерам, чтобы сохранить их при очистке.
-    QVector<QPair<QString, int>> savedLinks;
-    {
-        QSqlQuery snap(db);
-        if (!snap.exec(QStringLiteral(
-                "SELECT CONTAINER_Container_id, GROUP_ID FROM CONTAINER_SCRIPT_GROUP"))) {
-            m_error = snap.lastError().text();
-            transaction.rollback();
-            return false;
-        }
-        while (snap.next())
-            savedLinks.append(qMakePair(snap.value(0).toString(), snap.value(1).toInt()));
-    }
-
-    // Очистка таблицы (привязки удаляются каскадно; восстановим ниже).
-    QSqlQuery clearLinks(db);
-    if (!clearLinks.exec(QStringLiteral("DELETE FROM CONTAINER_SCRIPT_GROUP"))) {
-        m_error = clearLinks.lastError().text();
-        transaction.rollback();
-        return false;
-    }
-
-    QSqlQuery clear(db);
-    if (!clear.exec(QStringLiteral("DELETE FROM CONTAINER"))) {
-        m_error = clear.lastError().text();
-        transaction.rollback();
-        return false;
-    }
-
+    // UPSERT по Container_id: не стираем привязки к скриптам/группам при опросе.
     QSqlQuery insert(db);
     if (!insert.prepare(QStringLiteral(
             "INSERT INTO CONTAINER "
             "(Container_id, Name, Image, Engine, State, Status) "
-            "VALUES (:container_id, :name, :image, :engine, :state, :status)"))) {
+            "VALUES (:container_id, :name, :image, :engine, :state, :status) "
+            "ON CONFLICT (Container_id) DO UPDATE SET "
+            "Name = EXCLUDED.Name, "
+            "Image = EXCLUDED.Image, "
+            "Engine = EXCLUDED.Engine, "
+            "State = EXCLUDED.State, "
+            "Status = EXCLUDED.Status"))) {
         m_error = insert.lastError().text();
         transaction.rollback();
         return false;
@@ -666,22 +644,32 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
         }
     }
 
-    // Восстановить привязки групп для контейнеров, которые остались.
-    QSqlQuery restore(db);
-    if (!restore.prepare(QStringLiteral(
-            "INSERT INTO CONTAINER_SCRIPT_GROUP (CONTAINER_Container_id, GROUP_ID) "
-            "SELECT :container_id, :group_id "
-            "WHERE EXISTS (SELECT 1 FROM CONTAINER WHERE Container_id = :container_id) "
-            "  AND EXISTS (SELECT 1 FROM SCRIPT_GROUP WHERE GROUP_ID = :group_id)"))) {
-        m_error = restore.lastError().text();
-        transaction.rollback();
-        return false;
-    }
-    for (const QPair<QString, int> &link : savedLinks) {
-        restore.bindValue(QStringLiteral(":container_id"), link.first);
-        restore.bindValue(QStringLiteral(":group_id"), link.second);
-        if (!restore.exec()) {
-            m_error = restore.lastError().text();
+    // Удалить контейнеры, исчезнувшие из docker/podman; привязки каскадно.
+    QSqlQuery remove(db);
+    if (containers.isEmpty()) {
+        if (!remove.exec(QStringLiteral("DELETE FROM CONTAINER"))) {
+            m_error = remove.lastError().text();
+            transaction.rollback();
+            return false;
+        }
+    } else {
+        QStringList placeholders;
+        placeholders.reserve(containers.size());
+        for (int i = 0; i < containers.size(); ++i)
+            placeholders.append(QStringLiteral(":id%1").arg(i));
+
+        if (!remove.prepare(QStringLiteral(
+                "DELETE FROM CONTAINER WHERE Container_id NOT IN (%1)")
+                                .arg(placeholders.join(QStringLiteral(", "))))) {
+            m_error = remove.lastError().text();
+            transaction.rollback();
+            return false;
+        }
+        for (int i = 0; i < containers.size(); ++i)
+            remove.bindValue(QStringLiteral(":id%1").arg(i), containers.at(i).id);
+
+        if (!remove.exec()) {
+            m_error = remove.lastError().text();
             transaction.rollback();
             return false;
         }
@@ -776,6 +764,131 @@ QVector<ScriptGroup> dbWorker::loadContainerScriptGroups(const QString &containe
         group.workDirectory = query.value(2).toString();
         group.description = query.value(3).toString();
         list.append(group);
+    }
+    return list;
+}
+
+bool dbWorker::attachScriptToContainer(const QString &containerId, int scriptId,
+                                       const QString &containerScriptPath)
+{
+    m_error.clear();
+
+    if (containerId.isEmpty() || scriptId <= 0 || containerScriptPath.trimmed().isEmpty()) {
+        m_error = QStringLiteral("Некорректный контейнер, скрипт или путь в контейнере.");
+        return false;
+    }
+
+    if (!ensureOpen())
+        return false;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "INSERT INTO CONTAINER_SCRIPT_LINK "
+        "(CONTAINER_Container_id, BASH_SCRIPT_BASH_SCRIPT_ID, Container_script_path) "
+        "VALUES (:container_id, :script_id, :container_script_path) "
+        "ON CONFLICT (CONTAINER_Container_id, BASH_SCRIPT_BASH_SCRIPT_ID) "
+        "DO UPDATE SET Container_script_path = EXCLUDED.Container_script_path"));
+    query.bindValue(QStringLiteral(":container_id"), shortened(containerId, 500));
+    query.bindValue(QStringLiteral(":script_id"), scriptId);
+    query.bindValue(QStringLiteral(":container_script_path"),
+                    shortened(containerScriptPath.trimmed(), 2000));
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool dbWorker::detachScriptFromContainer(const QString &containerId, int scriptId)
+{
+    m_error.clear();
+
+    if (containerId.isEmpty() || scriptId <= 0) {
+        m_error = QStringLiteral("Некорректный контейнер или скрипт.");
+        return false;
+    }
+
+    if (!ensureOpen())
+        return false;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "DELETE FROM CONTAINER_SCRIPT_LINK "
+        "WHERE CONTAINER_Container_id = :container_id "
+        "  AND BASH_SCRIPT_BASH_SCRIPT_ID = :script_id"));
+    query.bindValue(QStringLiteral(":container_id"), containerId);
+    query.bindValue(QStringLiteral(":script_id"), scriptId);
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool dbWorker::setContainerScriptPath(const QString &containerId, int scriptId,
+                                      const QString &containerScriptPath)
+{
+    m_error.clear();
+
+    if (containerId.isEmpty() || scriptId <= 0 || containerScriptPath.trimmed().isEmpty()) {
+        m_error = QStringLiteral("Некорректный контейнер, скрипт или путь в контейнере.");
+        return false;
+    }
+
+    if (!ensureOpen())
+        return false;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "UPDATE CONTAINER_SCRIPT_LINK SET Container_script_path = :container_script_path "
+        "WHERE CONTAINER_Container_id = :container_id "
+        "  AND BASH_SCRIPT_BASH_SCRIPT_ID = :script_id"));
+    query.bindValue(QStringLiteral(":container_id"), containerId);
+    query.bindValue(QStringLiteral(":script_id"), scriptId);
+    query.bindValue(QStringLiteral(":container_script_path"),
+                    shortened(containerScriptPath.trimmed(), 2000));
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+QVariantList dbWorker::loadContainerScripts(const QString &containerId)
+{
+    QVariantList list;
+    m_error.clear();
+
+    if (!ensureOpen())
+        return list;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "SELECT s.BASH_SCRIPT_ID, s.name, s.File_path, s.Description, s.GROUP_ID, "
+        "       l.Container_script_path "
+        "FROM CONTAINER_SCRIPT_LINK l "
+        "JOIN BASH_SCRIPT s ON s.BASH_SCRIPT_ID = l.BASH_SCRIPT_BASH_SCRIPT_ID "
+        "WHERE l.CONTAINER_Container_id = :container_id "
+        "ORDER BY s.name"));
+    query.bindValue(QStringLiteral(":container_id"), containerId);
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return list;
+    }
+
+    while (query.next()) {
+        QVariantMap map;
+        map.insert(QStringLiteral("id"), query.value(0).toInt());
+        map.insert(QStringLiteral("name"), query.value(1).toString());
+        map.insert(QStringLiteral("filePath"), query.value(2).toString());      // путь на хосте
+        map.insert(QStringLiteral("description"), query.value(3).toString());
+        map.insert(QStringLiteral("groupId"), query.value(4).toInt());
+        map.insert(QStringLiteral("containerScriptPath"), query.value(5).toString()); // путь в контейнере
+        list.append(map);
     }
     return list;
 }

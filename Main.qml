@@ -2,6 +2,8 @@ import QtQuick
 import "qml/CommonElements"
 import "qml/WindowComponents"
 import "qml/Pages"
+import "qml/Scripts"
+import "qml/Containers"
 import "Constants"
 
 Rectangle {
@@ -12,6 +14,10 @@ Rectangle {
 
     // Текущий раздел. При запуске открывается страница выбора вкладок.
     property string currentPage: "home"
+
+    // Выбранная сущность для отдельных страниц.
+    property int scriptDetailsId: 0
+    property string containerDetailsId: ""
 
     readonly property int cornerRadius: 10
     readonly property bool windowDecorated: Window.window ? Window.window.visibility
@@ -81,6 +87,27 @@ Rectangle {
         }
 
         onHomeRequested: rootWindow.currentPage = "home"
+        onOpenScriptRequested: function (scriptId) {
+            rootWindow.scriptDetailsId = scriptId
+            rootWindow.currentPage = "scriptDetails"
+        }
+    }
+
+    ScriptDetailsPage {
+        id: scriptDetailsPage
+
+        visible: rootWindow.currentPage === "scriptDetails"
+
+        anchors {
+            top: topWindowToolbar.bottom
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+        }
+
+        scriptId: rootWindow.scriptDetailsId
+
+        onBackRequested: rootWindow.currentPage = "scripts"
     }
 
     ContainersPage {
@@ -96,6 +123,27 @@ Rectangle {
         }
 
         onHomeRequested: rootWindow.currentPage = "home"
+        onOpenContainerRequested: function (id) {
+            rootWindow.containerDetailsId = id
+            rootWindow.currentPage = "containerDetails"
+        }
+    }
+
+    ContainerDetailsPage {
+        id: containerDetailsPage
+
+        visible: rootWindow.currentPage === "containerDetails"
+
+        anchors {
+            top: topWindowToolbar.bottom
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+        }
+
+        containerId: rootWindow.containerDetailsId
+
+        onBackRequested: rootWindow.currentPage = "containers"
     }
 
     SudoPasswordDialog {

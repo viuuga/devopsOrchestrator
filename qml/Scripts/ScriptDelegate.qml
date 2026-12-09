@@ -14,6 +14,7 @@ Rectangle {
 
     signal runRequested(int scriptId)
     signal removeRequested(int scriptId)
+    signal openRequested(int scriptId)
 
     height: 62
     color: hoverArea.containsMouse ? Colors.itemHoverColor : "transparent"
@@ -23,6 +24,10 @@ Rectangle {
 
         anchors.fill: parent
         hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+
+        // Нажатие по строке (не по кнопкам) открывает отдельную страницу скрипта.
+        onClicked: scriptDelegate.openRequested(scriptDelegate.modelData.id)
     }
 
     Column {

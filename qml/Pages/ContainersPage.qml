@@ -17,6 +17,7 @@ Item {
     property bool notificationIsError: false
 
     signal homeRequested()
+    signal openContainerRequested(string id)
 
     function showNotification(text, isError) {
         if (!text)
@@ -191,6 +192,9 @@ Item {
                 onActionRequested: function (id, action) {
                     containerService.containerAction(id, action)
                 }
+                onOpenRequested: function (id) {
+                    containersPage.openContainerRequested(id)
+                }
                 onAttachScriptGroupRequested: function (id, groupId) {
                     containerService.attachScriptGroup(id, groupId)
                 }
@@ -218,6 +222,38 @@ Item {
             font.pixelSize: 11
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
+        }
+    }
+
+    CreateContainerDialog {
+        id: createContainerDialog
+
+        anchors.fill: parent
+
+        onCreateRequested: function (engine, image, name, dockerfilePath, buildContext) {
+            containerService.createContainer(engine, image, name, dockerfilePath, buildContext)
+        }
+
+        onPullRequested: function (engine, image) {
+            containerService.pullImage(engine, image)
+        }
+
+        onRefreshImagesRequested: containerService.refreshImages()
+
+        onCancelled: createContainerDialog.close()
+    }
+
+    Connections {
+        target: containerService
+
+        function onContainerCreated(success, message) {
+            containersPage.showNotification(message, !success)
+            if (success)
+                createContainerDialog.close()
+        }
+
+        function onImagePulled(success, message) {
+            containersPage.showNotification(message, !success)
         }
     }
 

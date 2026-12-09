@@ -1,0 +1,453 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import "../CommonElements"
+import "../Services"
+import "../../Constants"
+
+// Отдельная страница контейнера.
+//   сверху toolbar с действиями,
+//   список всех скриптов, принадлежащих контейнеру,
+//   путь каждого скрипта на хосте (уже в БД) и путь ВНУТРИ контейнера,
+//   привязка отдельного скрипта с интерактивным вводом пути в контейнере,
+//   копирование скрипта в контейнер, если по пути его нет,
+//   запуск скрипта внутри контейнера.
+Item {
+    id: containerDetailsPage
+
+    property string containerId: ""
+    property string containerName: ""
+    property string engine: ""
+    property string image: ""
+    property string state: ""
+
+    signal backRequested()
+
+    property var containerScriptsList: []
+    property int attachScriptId: 0
+    property string attachContainerPath: "/workspace/script.sh"
+    property string checkRequestId: ""
+    property bool scriptExistsInContainer: false
+    property string scriptCheckMessage: ""
+    property string containerScriptOutput: ""
+    property string notificationText: ""
+    property bool notificationIsError: false
+
+    function reload() {
+        var found = null
+        const list = containerService.containers
+        for (var i = 0; i < list.length; ++i) {
+            if (list[i].id === containerDetailsPage.containerId) {
+                found = list[i]
+                break
+            }
+        }
+        containerName = found ? found.name : ""
+        engine = found ? found.engine : ""
+        image = found ? found.image : ""
+        state = found ? found.state : ""
+        reloadScripts()
+    }
+
+    function reloadScripts() {
+        containerScriptsList = containerService.containerScripts(containerDetailsPage.containerId)
+    }
+
+    function notify(text, isError) {
+        notificationText = text
+        notificationIsError = isError
+        notificationTimer.restart()
+    }
+
+    function checkCopy(scriptId, hostPath, containerPath) {
+        checkRequestId = String(scriptId)
+        scriptCheckMessage = "Проверка..."
+        scriptExistsInContainer = false
+        containerService.checkScriptInContainer(checkRequestId,
+                                                containerDetailsPage.containerId,
+                                                containerPath)
+    }
+
+    onContainerIdChanged: containerDetailsPage.reload()
+    Component.onCompleted: containerDetailsPage.reload()
+
+    Connections {
+        target: containerService
+
+        function onContainerScriptsChanged() { containerDetailsPage.reloadScripts() }
+        function onContainersChanged() { containerDetailsPage.reload() }
+
+        function onScriptExistenceChecked(requestId, exists, message) {
+            containerDetailsPage.scriptExistsInContainer = exists
+            containerDetailsPage.scriptCheckMessage = message
+        }
+
+        function onScriptCopied(success, message) {
+            containerDetailsPage.notify(message, !success)
+            if (success)
+                Qt.callLater(containerDetailsPage.reloadScripts)
+        }
+
+        function onContainerScriptFinished(success, message, output) {
+            containerDetailsPage.containerScriptOutput = output
+            containerDetailsPage.notify(message, !success)
+        }
+
+        function onLastErrorChanged() {
+            if (containerService.lastError.length > 0)
+                containerDetailsPage.notify(containerService.lastError, true)
+        }
+    }
+
+    Timer { id: notificationTimer; interval: 5000; onTriggered: containerDetailsPage.notificationText = "" }
+
+    Item {
+        id: toolbar
+        anchors { top: parent.top; left: parent.left; right: parent.right; margins: SizeConsts.pageMargin }
+        height: 40
+
+        ActionButton {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            height: 34
+            text: "← Назад"
+            onClicked: containerDetailsPage.backRequested()
+        }
+
+        Column {
+            anchors.centerIn: parent
+            spacing: 1
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: containerDetailsPage.containerName
+                color: Colors.primaryTextColor
+                font.pixelSize: 16
+                font.bold: true
+                width: 320
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideMiddle
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: (containerDetailsPage.engine || "") + " · " + (containerDetailsPage.image || "")
+                      + " · " + (containerDetailsPage.state || "")
+                color: Colors.secondaryTextColor
+                font.pixelSize: 9
+                width: 320
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideMiddle
+            }
+        }
+
+        Row {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+
+            ActionButton { height: 34; text: "Старт"; enabled: containerDetailsPage.state !== "running"; onClicked: containerService.containerAction(containerDetailsPage.containerId, "start") }
+            ActionButton { height: 34; text: "Стоп"; enabled: containerDetailsPage.state === "running"; onClicked: containerService.containerAction(containerDetailsPage.containerId, "stop") }
+            ActionButton { height: 34; text: "Рестарт"; onClicked: containerService.containerAction(containerDetailsPage.containerId, "restart") }
+            ActionButton { height: 34; text: "Обновить"; onClicked: { containerService.refresh(); Qt.callLater(containerDetailsPage.reload) } }
+        }
+    }
+
+    Flickable {
+        anchors {
+            top: toolbar.bottom
+            topMargin: 12
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+            leftMargin: SizeConsts.pageMargin
+            rightMargin: SizeConsts.pageMargin
+            bottomMargin: SizeConsts.pageMargin
+        }
+        clip: true
+        contentWidth: width
+        contentHeight: contentColumn.height
+
+        Column {
+            id: contentColumn
+            width: parent.width - 24
+            spacing: 12
+
+            // --- Привязать отдельный скрипт ---
+            Rectangle {
+                width: parent.width
+                color: Colors.panelColor
+                radius: SizeConsts.panelRadius
+                border.width: 1
+                border.color: Colors.panelBorderColor
+                height: attachColumn.height + 24
+
+                Column {
+                    id: attachColumn
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                    spacing: 8
+
+                    Text { text: "Присоединить скрипт к контейнеру"; color: Colors.primaryTextColor; font.pixelSize: 13; font.bold: true }
+
+                    Row {
+                        width: parent.width
+                        spacing: 8
+
+                        // Список всех скриптов (хост-путь уже в БД filePath)
+                        Rectangle {
+                            width: parent.width * 0.45
+                            height: 120
+                            color: Colors.inputColor
+                            radius: 8
+                            border.width: 1
+                            border.color: Colors.panelBorderColor
+                            clip: true
+
+                            ListView {
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                clip: true
+                                model: containerService.allScripts
+
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    width: ListView.view.width
+                                    height: 24
+                                    color: "transparent"
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.margins: 4
+                                        text: modelData.name + "  ·  " + modelData.filePath
+                                        color: Colors.primaryTextColor
+                                        font.pixelSize: 9
+                                        elide: Text.ElideMiddle
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            containerDetailsPage.attachScriptId = modelData.id
+                                            if (!containerDetailsPage.attachContainerPath || containerDetailsPage.attachContainerPath === "/workspace/script.sh") {
+                                                containerDetailsPage.attachContainerPath =
+                                                    "/workspace/" + (modelData.name || "script") + ".sh"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                visible: containerService.allScripts.length === 0
+                                text: "Нет скриптов. Создайте в «Bash-скрипты»."
+                                color: Colors.inactiveColor
+                                font.pixelSize: 9
+                            }
+                        }
+
+                        Column {
+                            width: parent.width * 0.55
+                            spacing: 6
+
+                            Text {
+                                text: containerDetailsPage.attachScriptId > 0
+                                      ? "Выбран скрипт id=" + containerDetailsPage.attachScriptId
+                                      : "Выберите скрипт слева"
+                                color: Colors.secondaryTextColor
+                                font.pixelSize: 10
+                            }
+
+                            // Путь ВНУТРИ контейнера, где скрипт хранится и запускается.
+                            // Задаётся интерактивно при присоединении. (Хост-путь уже в БД filePath.)
+                            InputField {
+                                id: containerPathInput
+                                width: parent.width
+                                text: containerDetailsPage.attachContainerPath
+                                placeholderText: "/workspace/script.sh"
+                                onTextChanged: containerDetailsPage.attachContainerPath = text
+                            }
+
+                            Row {
+                                spacing: 8
+
+                                ActionButton {
+                                    height: 30
+                                    compact: true
+                                    text: "Присоединить"
+                                    enabled: containerDetailsPage.attachScriptId > 0 && containerPathInput.text.trim().length > 0
+                                    onClicked: {
+                                        containerService.attachScriptToContainer(
+                                            containerDetailsPage.containerId,
+                                            containerDetailsPage.attachScriptId,
+                                            containerPathInput.text.trim())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // --- Скрипты контейнера ---
+            Text { text: "Скрипты контейнера (" + containerDetailsPage.containerScriptsList.length + ")"; color: Colors.primaryTextColor; font.pixelSize: 13; font.bold: true }
+
+            Repeater {
+                model: containerDetailsPage.containerScriptsList
+
+                delegate: Rectangle {
+                    required property var modelData
+                    width: containerDetailsPage.width - 2 * SizeConsts.pageMargin - 24
+                    color: Colors.panelColor
+                    radius: SizeConsts.panelRadius
+                    border.width: 1
+                    border.color: Colors.panelBorderColor
+                    height: scriptColumn.height + 24
+
+                    Column {
+                        id: scriptColumn
+                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                        spacing: 6
+
+                        Text { text: modelData.name; color: Colors.primaryTextColor; font.pixelSize: 12; font.bold: true }
+
+                        // Путь на хосте (уже в БД)
+                        Text { text: "Хост: " + (modelData.filePath || ""); color: Colors.secondaryTextColor; font.pixelSize: 9; elide: Text.ElideMiddle; width: parent.width }
+
+                        // Путь внутри контейнера (интерактивно при присоединении; редактируемо)
+                        Row {
+                            width: parent.width
+                            spacing: 8
+
+                            Text { text: "В контейнере:"; color: Colors.secondaryTextColor; font.pixelSize: 9; anchors.verticalCenter: parent.verticalCenter }
+
+                            InputField {
+                                id: scriptContainerPathInput
+                                width: parent.width - 260
+                                text: modelData.containerScriptPath || ""
+                                placeholderText: "/workspace/script.sh"
+                            }
+
+                            ActionButton {
+                                height: 28
+                                compact: true
+                                text: "Сохранить путь"
+                                onClicked: containerService.setContainerScriptPath(
+                                               containerDetailsPage.containerId,
+                                               modelData.id,
+                                               scriptContainerPathInput.text.trim())
+                            }
+                        }
+
+                        Row {
+                            spacing: 8
+
+                            ActionButton {
+                                height: 28
+                                compact: true
+                                text: "Проверить в контейнере"
+                                enabled: (modelData.containerScriptPath || "").length > 0
+                                onClicked: containerDetailsPage.checkCopy(
+                                               modelData.id,
+                                               modelData.filePath,
+                                               modelData.containerScriptPath)
+                            }
+
+                            // Если по пути в контейнере скрипта нет — предложить скопировать.
+                            ActionButton {
+                                height: 28
+                                compact: true
+                                text: "Скопировать скрипт в контейнер"
+                                enabled: (modelData.filePath || "").length > 0 && (modelData.containerScriptPath || "").length > 0
+                                onClicked: containerService.copyScriptToContainer(
+                                               containerDetailsPage.containerId,
+                                               modelData.filePath,
+                                               modelData.containerScriptPath)
+                            }
+
+                            ActionButton {
+                                height: 28
+                                compact: true
+                                text: "Запустить в контейнере"
+                                primary: true
+                                enabled: containerDetailsPage.state === "running" && (modelData.containerScriptPath || "").length > 0
+                                onClicked: containerService.runContainerScript(
+                                               containerDetailsPage.containerId,
+                                               modelData.containerScriptPath)
+                            }
+
+                            ActionButton {
+                                height: 28
+                                compact: true
+                                text: "Отвязать"
+                                danger: true
+                                onClicked: containerService.detachScriptFromContainer(
+                                               containerDetailsPage.containerId, modelData.id)
+                            }
+                        }
+
+                        Text {
+                            width: parent.width
+                            visible: containerDetailsPage.scriptCheckMessage.length > 0
+                            text: containerDetailsPage.scriptCheckMessage
+                                  + (containerDetailsPage.scriptExistsInContainer
+                                     ? "" : "  → можно нажать «Скопировать скрипт в контейнер».")
+                            color: containerDetailsPage.scriptExistsInContainer ? Colors.successColor : Colors.warningColor
+                            font.pixelSize: 9
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+            }
+
+            Text {
+                width: parent.width
+                visible: containerDetailsPage.containerScriptsList.length === 0
+                text: "У контейнера пока нет присоединённых скриптов."
+                color: Colors.inactiveColor
+                font.pixelSize: 10
+            }
+
+            // Лог запуска скрипта в контейнере
+            Rectangle {
+                width: parent.width
+                height: 160
+                visible: containerDetailsPage.containerScriptOutput.length > 0
+                color: Colors.panelColor
+                radius: SizeConsts.panelRadius
+                border.width: 1
+                border.color: Colors.panelBorderColor
+                clip: true
+
+                Flickable {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    clip: true
+                    contentWidth: width
+                    contentHeight: logText.height
+
+                    Text {
+                        id: logText
+                        width: parent.width
+                        text: containerDetailsPage.containerScriptOutput
+                        color: Colors.primaryTextColor
+                        font.family: "monospace"
+                        font.pixelSize: 10
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+        }
+    }
+
+    NotificationBanner {
+        id: notification
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: SizeConsts.pageMargin + 8 }
+        width: Math.min(720, containerDetailsPage.width - 64)
+        text: containerDetailsPage.notificationText
+        isError: containerDetailsPage.notificationIsError
+        onDismissed: containerDetailsPage.notificationText = ""
+    }
+}

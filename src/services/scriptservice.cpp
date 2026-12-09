@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QMetaObject>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -59,6 +60,8 @@ ScriptService::ScriptService(QObject *parent)
             m_worker, &ScriptWorker::runScript);
     connect(m_worker, &ScriptWorker::finished,
             this, &ScriptService::onScriptRunFinished);
+    connect(m_worker, &ScriptWorker::outputReceived,
+            this, &ScriptService::onScriptOutputReceived);
 
     m_workerThread.start();
 
@@ -327,6 +330,116 @@ void ScriptService::runScript(int scriptId)
     emit runScriptRequested(it->filePath, workingDirectoryFor(*it));
 }
 
+void ScriptService::stopScript()
+{
+    if (!m_worker)
+        return;
+    QMetaObject::invokeMethod(m_worker, "stopScript", Qt::QueuedConnection);
+}
+
+QVariantMap ScriptService::scriptInfo(int scriptId) const
+{
+    QVariantMap map;
+    for (const ScriptInfo &script : m_scriptList) {
+        if (script.id != scriptId)
+            continue;
+        map.insert(QStringLiteral("id"), script.id);
+        map.insert(QStringLiteral("groupId"), script.groupId);
+        map.insert(QStringLiteral("name"), script.name);
+        map.insert(QStringLiteral("filePath"), script.filePath);
+        map.insert(QStringLiteral("description"), script.description);
+        map.insert(QStringLiteral("workingDirectory"), workingDirectoryFor(script));
+        break;
+    }
+    return map;
+}
+
+QString ScriptService::scriptBody(int scriptId) const
+{
+    QString filePath;
+    for (const ScriptInfo &script : m_scriptList) {
+        if (script.id == scriptId) {
+            filePath = script.filePath;
+            break;
+        }
+    }
+    if (filePath.isEmpty())
+        return QString();
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly))
+        return QString();
+    return QString::fromUtf8(file.readAll());
+}
+
+QString ScriptService::scriptFilePath(int scriptId) const
+{
+    for (const ScriptInfo &script : m_scriptList) {
+        if (script.id == scriptId)
+            return script.filePath;
+    }
+    return QString();
+}
+
+QString ScriptService::scriptName(int scriptId) const
+{
+    for (const ScriptInfo &script : m_scriptList) {
+        if (script.id == scriptId)
+            return script.name;
+    }
+    return QString();
+}
+
+QString ScriptService::scriptWorkingDirectory(int scriptId) const
+{
+    for (const ScriptInfo &script : m_scriptList) {
+        if (script.id == scriptId)
+            return workingDirectoryFor(script);
+    }
+    return m_scriptDir;
+}
+
+bool ScriptService::saveScriptBody(int scriptId, const QString &body)
+{
+    QString filePath;
+    for (const ScriptInfo &script : m_scriptList) {
+        if (script.id == scriptId) {
+            filePath = script.filePath;
+            break;
+        }
+    }
+    if (filePath.isEmpty()) {
+        setLastError(tr("Скрипт не найден. Обновите список."));
+        return false;
+    }
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        setLastError(tr("Не удалось записать файл скрипта: %1")
+                         .arg(file.errorString()));
+        return false;
+    }
+    const QByteArray encoded = body.toUtf8();
+    const qint64 written = file.write(encoded);
+    file.close();
+    if (written != encoded.size()) {
+        setLastError(tr("Не удалось записать файл скрипта: %1")
+                         .arg(file.errorString()));
+        return false;
+    }
+
+    setLastError(QString());
+    return true;
+}
+
+void ScriptService::clearScriptOutput()
+{
+    if (m_scriptOutput.isEmpty())
+        return;
+    m_scriptOutput.clear();
+    emit scriptOutputChanged();
+}
+
 bool ScriptService::removeScript(int scriptId)
 {
     if (!ensureConnected()) {
@@ -381,17 +494,43 @@ void ScriptService::onScriptRunFinished(const QString &filePath, int exitCode,
         }
     }
 
-    QString report = output;
-    if (!error.isEmpty()) {
+    // Лог уже наполняется в реальном времени через onScriptOutputReceived.
+    // Здесь добираем только дополнительную ошибку (таймаут/остановка/запуск).
+    QString report = m_scriptOutput;
+
+    // Если реального потока не было (например, нет пароля sudo), добавить output.
+    if (!output.isEmpty() && !report.contains(output)) {
+        if (!report.isEmpty())
+            report += QLatin1Char('\n');
+        report += output;
+    }
+
+    if (!error.isEmpty() && !report.contains(error)) {
         if (!report.isEmpty())
             report += QLatin1Char('\n');
         report += error;
     }
 
-    m_scriptOutput = report;
-    emit scriptOutputChanged();
+    if (report != m_scriptOutput) {
+        m_scriptOutput = report;
+        emit scriptOutputChanged();
+    }
 
-    emit scriptFinished(name, exitCode, report, exitCode == 0);
+    emit scriptFinished(name, exitCode, m_scriptOutput, exitCode == 0);
+}
+
+void ScriptService::onScriptOutputReceived(const QString &filePath,
+                                           const QString &stream,
+                                           const QString &chunk)
+{
+    Q_UNUSED(filePath)
+    if (chunk.isEmpty())
+        return;
+
+    // stdout/stderr объединяем в один лог; порядок сохраняется по поступлению.
+    m_scriptOutput += chunk;
+    emit scriptOutputChanged();
+    emit scriptLogReceived(stream, chunk);
 }
 
 bool ScriptService::ensureConnected()

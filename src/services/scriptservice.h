@@ -5,6 +5,7 @@
 #include <QString>
 #include <QThread>
 #include <QVariantList>
+#include <QVariantMap>
 #include <QVector>
 
 #include <memory>
@@ -77,8 +78,24 @@ public:
     // Запустить скрипт в отдельном потоке (bash из рабочего каталога группы).
     Q_INVOKABLE void runScript(int scriptId);
 
+    // Остановить текущий запуск скрипта.
+    Q_INVOKABLE void stopScript();
+
     Q_INVOKABLE bool removeScript(int scriptId);
     Q_INVOKABLE bool removeGroup(int groupId);
+
+    // Страница скрипта: метаданные, тело файла, рабочий каталог.
+    Q_INVOKABLE QVariantMap scriptInfo(int scriptId) const;
+    Q_INVOKABLE QString scriptBody(int scriptId) const;
+    Q_INVOKABLE QString scriptFilePath(int scriptId) const;
+    Q_INVOKABLE QString scriptName(int scriptId) const;
+    Q_INVOKABLE QString scriptWorkingDirectory(int scriptId) const;
+
+    // Сохранить тело скрипта в файл (путь в БД не меняется).
+    Q_INVOKABLE bool saveScriptBody(int scriptId, const QString &body);
+
+    // Очистить лог текущего/последнего запуска.
+    Q_INVOKABLE void clearScriptOutput();
 
 signals:
     void groupsChanged();
@@ -88,6 +105,9 @@ signals:
     void databaseChanged();
     void lastErrorChanged();
     void scriptOutputChanged();
+
+    // Порция лога в реальном времени. stream: "stdout" / "stderr".
+    void scriptLogReceived(const QString &stream, const QString &chunk);
 
     // Итог запуска: имя скрипта, код возврата, объединённый вывод, успех.
     void scriptFinished(const QString &name, int exitCode,
@@ -100,6 +120,8 @@ signals:
 private slots:
     void onScriptRunFinished(const QString &filePath, int exitCode,
                              const QString &output, const QString &error);
+    void onScriptOutputReceived(const QString &filePath, const QString &stream,
+                                const QString &chunk);
 
 private:
     bool ensureConnected();

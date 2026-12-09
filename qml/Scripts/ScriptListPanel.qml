@@ -9,6 +9,7 @@ Rectangle {
 
     signal runRequested(int scriptId)
     signal removeRequested(int scriptId)
+    signal openRequested(int scriptId)
 
     color: Colors.panelColor
     radius: SizeConsts.panelRadius
@@ -72,6 +73,10 @@ Rectangle {
 
             onRemoveRequested: function (scriptId) {
                 scriptPanel.removeRequested(scriptId)
+            }
+
+            onOpenRequested: function (scriptId) {
+                scriptPanel.openRequested(scriptId)
             }
         }
     }

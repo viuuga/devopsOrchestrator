@@ -106,8 +106,11 @@ qt_add_resources(appproject_1 "app"
         qml/Scripts/ScriptDelegate.qml
         qml/Scripts/CreateGroupDialog.qml
         qml/Scripts/CreateScriptDialog.qml
+        qml/Scripts/ScriptDetailsPage.qml
 
         qml/Containers/ContainerDelegate.qml
+        qml/Containers/CreateContainerDialog.qml
+        qml/Containers/ContainerDetailsPage.qml
 
         qml/Pages/HomePage.qml
         qml/Pages/ServicesPage.qml

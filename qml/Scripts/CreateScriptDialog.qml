@@ -122,22 +122,59 @@ Item {
                 border.width: 1
                 border.color: bodyInput.activeFocus ? Colors.accentColor
                                                      : Colors.panelBorderColor
+                clip: true
 
-                TextEdit {
-                    id: bodyInput
+                // Прокручиваемое поле ввода тела скрипта: не ограничено 8 строками.
+                Flickable {
+                    id: bodyFlickable
 
                     anchors {
                         fill: parent
                         margins: 10
                     }
 
-                    color: Colors.primaryTextColor
-                    selectionColor: Colors.accentColor
-                    selectedTextColor: Colors.buttonTextColor
-                    font.family: "monospace"
-                    font.pixelSize: 11
-                    wrapMode: TextEdit.Wrap
                     clip: true
+                    flickableDirection: Flickable.VerticalFlick
+                    contentWidth: width
+                    contentHeight: Math.max(height, bodyInput.height + 4)
+
+                    TextEdit {
+                        id: bodyInput
+
+                        width: bodyFlickable.width
+                        height: Math.max(bodyFlickable.height,
+                                         bodyInput.contentHeight + 4)
+
+                        color: Colors.primaryTextColor
+                        selectionColor: Colors.accentColor
+                        selectedTextColor: Colors.buttonTextColor
+                        font.family: "monospace"
+                        font.pixelSize: 11
+                        wrapMode: TextEdit.Wrap
+                        selectByMouse: true
+                        clip: true
+                    }
+
+                    // Простая вертикальная полоса прокрутки.
+                    Rectangle {
+                        width: 4
+                        radius: 2
+                        color: Colors.panelBorderColor
+                        opacity: bodyFlickable.contentHeight > bodyFlickable.height
+                                 ? 0.8 : 0
+
+                        anchors {
+                            right: parent.right
+                            rightMargin: -8
+                        }
+
+                        height: bodyFlickable.height
+                                 * (bodyFlickable.height
+                                    / Math.max(bodyFlickable.contentHeight, 1))
+                        y: bodyFlickable.contentY
+                            * (bodyFlickable.height
+                               / Math.max(bodyFlickable.contentHeight, 1))
+                    }
                 }
 
                 Text {

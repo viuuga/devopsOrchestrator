@@ -1,5 +1,6 @@
 #include "containerservice.h"
 
+#include <QVariantList>
 #include <QVariantMap>
 
 #include "data/dbworker.h"
@@ -31,6 +32,33 @@ ContainerService::ContainerService(QObject *parent)
     connect(m_worker, &ContainerWorker::errorOccurred,
             this, &ContainerService::onWorkerError);
 
+    // Создание контейнера / образы / скрипты в контейнере.
+    connect(this, &ContainerService::listImagesRequested,
+            m_worker, &ContainerWorker::listImages);
+    connect(this, &ContainerService::pullImageRequested,
+            m_worker, &ContainerWorker::pullImage);
+    connect(this, &ContainerService::createContainerRequested,
+            m_worker, &ContainerWorker::createContainer);
+    connect(this, &ContainerService::scriptExistsRequested,
+            m_worker, &ContainerWorker::scriptExistsInContainer);
+    connect(this, &ContainerService::copyScriptRequested,
+            m_worker, &ContainerWorker::copyScriptToContainer);
+
+    connect(m_worker, &ContainerWorker::imagesListed,
+            this, &ContainerService::onImagesListed);
+    connect(m_worker, &ContainerWorker::imagePulled,
+            this, &ContainerService::onImagePulled);
+    connect(m_worker, &ContainerWorker::containerCreated,
+            this, &ContainerService::onContainerCreated);
+    connect(m_worker, &ContainerWorker::scriptExistenceChecked,
+            this, &ContainerService::onScriptExistenceChecked);
+    connect(m_worker, &ContainerWorker::scriptCopied,
+            this, &ContainerService::onScriptCopied);
+    connect(this, &ContainerService::runContainerScriptRequested,
+            m_worker, &ContainerWorker::runContainerScript);
+    connect(m_worker, &ContainerWorker::containerScriptFinished,
+            this, &ContainerService::onContainerScriptFinished);
+
     m_workerThread.start();
 
     refresh();
@@ -58,6 +86,16 @@ QVariantList ContainerService::containers() const
 QVariantList ContainerService::scriptGroups() const
 {
     return m_scriptGroups;
+}
+
+QVariantList ContainerService::allScripts() const
+{
+    return m_allScripts;
+}
+
+QVariantList ContainerService::images() const
+{
+    return m_images;
 }
 
 bool ContainerService::dockerAvailable() const
@@ -181,6 +219,7 @@ void ContainerService::onContainersPolled(
 
     rebuildContainers(stored);
     reloadScriptGroups();
+    reloadAllScripts();
     setLastError(QString());
     updateDatabaseState();
 }
@@ -205,6 +244,62 @@ void ContainerService::onWorkerError(const QString &message)
 {
     setBusy(false);
     setLastError(message);
+}
+
+void ContainerService::onImagesListed(QVariantList images)
+{
+    m_images = images;
+    emit imagesChanged();
+}
+
+void ContainerService::onImagePulled(bool success, const QString &message)
+{
+    if (success) {
+        setLastError(QString());
+        refreshImages();
+        refresh();
+    } else {
+        setLastError(message);
+    }
+    emit imagePulled(success, message);
+}
+
+void ContainerService::onContainerCreated(bool success, const QString &message)
+{
+    if (success) {
+        setLastError(QString());
+        refreshImages();
+        refresh();
+    } else {
+        setLastError(message);
+    }
+    emit containerCreated(success, message);
+}
+
+void ContainerService::onScriptExistenceChecked(const QString &requestId, bool exists,
+                                                const QString &message)
+{
+    emit scriptExistenceChecked(requestId, exists, message);
+}
+
+void ContainerService::onScriptCopied(bool success, const QString &message)
+{
+    if (success)
+        setLastError(QString());
+    else
+        setLastError(message);
+    emit scriptCopied(success, message);
+    emit containerScriptsChanged();
+}
+
+void ContainerService::onContainerScriptFinished(bool success, const QString &message,
+                                                 const QString &output)
+{
+    if (success)
+        setLastError(QString());
+    else
+        setLastError(message);
+    emit containerScriptFinished(success, message, output);
 }
 
 bool ContainerService::ensureConnected()
@@ -322,6 +417,157 @@ void ContainerService::detachScriptGroup(const QString &containerId, int groupId
     refresh();
 }
 
+void ContainerService::refreshImages()
+{
+    if (!CommandRunner::credentialsReady())
+        return;
+    emit listImagesRequested();
+}
+
+void ContainerService::pullImage(const QString &engine, const QString &image)
+{
+    if (!CommandRunner::credentialsReady()) {
+        setLastError(tr("Требуется пароль sudo."));
+        return;
+    }
+    emit pullImageRequested(engine, image);
+}
+
+void ContainerService::createContainer(const QString &engine,
+                                       const QString &image,
+                                       const QString &name,
+                                       const QString &dockerfilePath,
+                                       const QString &buildContext)
+{
+    if (!CommandRunner::credentialsReady()) {
+        setLastError(tr("Требуется пароль sudo."));
+        return;
+    }
+    emit createContainerRequested(engine, image, name, dockerfilePath, buildContext);
+}
+
+QVariantList ContainerService::containerScripts(const QString &containerId) const
+{
+    return m_containerScripts.value(containerId);
+}
+
+bool ContainerService::attachScriptToContainer(const QString &containerId, int scriptId,
+                                               const QString &containerScriptPath)
+{
+    if (!ensureConnected())
+        return false;
+    if (!m_db.attachScriptToContainer(containerId, scriptId, containerScriptPath)) {
+        setLastError(m_db.lastError());
+        return false;
+    }
+    setLastError(QString());
+    refresh(); // перечитать привязки; rebuildContainers обновит m_containerScripts
+    return true;
+}
+
+bool ContainerService::detachScriptFromContainer(const QString &containerId, int scriptId)
+{
+    if (!ensureConnected())
+        return false;
+    if (!m_db.detachScriptFromContainer(containerId, scriptId)) {
+        setLastError(m_db.lastError());
+        return false;
+    }
+    setLastError(QString());
+    refresh();
+    return true;
+}
+
+bool ContainerService::setContainerScriptPath(const QString &containerId, int scriptId,
+                                              const QString &containerScriptPath)
+{
+    if (!ensureConnected())
+        return false;
+    if (!m_db.setContainerScriptPath(containerId, scriptId, containerScriptPath)) {
+        setLastError(m_db.lastError());
+        return false;
+    }
+    setLastError(QString());
+    refresh();
+    return true;
+}
+
+void ContainerService::checkScriptInContainer(const QString &requestId,
+                                              const QString &containerId,
+                                              const QString &containerPath)
+{
+    QString engine;
+    QString identifier;
+    for (const QVariant &variant : m_containers) {
+        const QVariantMap map = variant.toMap();
+        if (map.value(QStringLiteral("id")).toString() != containerId)
+            continue;
+        engine = map.value(QStringLiteral("engine")).toString();
+        identifier = map.value(QStringLiteral("name")).toString();
+        if (identifier.isEmpty())
+            identifier = map.value(QStringLiteral("id")).toString();
+        break;
+    }
+    if (engine.isEmpty()) {
+        emit scriptExistenceChecked(requestId, false, tr("Контейнер не найден. Обновите список."));
+        return;
+    }
+    emit scriptExistsRequested(requestId, engine, identifier, containerPath);
+}
+
+void ContainerService::copyScriptToContainer(const QString &containerId,
+                                             const QString &hostPath,
+                                             const QString &containerPath)
+{
+    if (!CommandRunner::credentialsReady()) {
+        setLastError(tr("Требуется пароль sudo."));
+        return;
+    }
+    QString engine;
+    QString identifier;
+    for (const QVariant &variant : m_containers) {
+        const QVariantMap map = variant.toMap();
+        if (map.value(QStringLiteral("id")).toString() != containerId)
+            continue;
+        engine = map.value(QStringLiteral("engine")).toString();
+        identifier = map.value(QStringLiteral("name")).toString();
+        if (identifier.isEmpty())
+            identifier = map.value(QStringLiteral("id")).toString();
+        break;
+    }
+    if (engine.isEmpty()) {
+        setLastError(tr("Контейнер не найден. Обновите список."));
+        return;
+    }
+    emit copyScriptRequested(engine, identifier, hostPath, containerPath);
+}
+
+void ContainerService::runContainerScript(const QString &containerId,
+                                          const QString &containerPath)
+{
+    if (!CommandRunner::credentialsReady()) {
+        setLastError(tr("Требуется пароль sudo."));
+        return;
+    }
+    QString engine;
+    QString identifier;
+    for (const QVariant &variant : m_containers) {
+        const QVariantMap map = variant.toMap();
+        if (map.value(QStringLiteral("id")).toString() != containerId)
+            continue;
+        engine = map.value(QStringLiteral("engine")).toString();
+        identifier = map.value(QStringLiteral("name")).toString();
+        if (identifier.isEmpty())
+            identifier = map.value(QStringLiteral("id")).toString();
+        break;
+    }
+    if (engine.isEmpty()) {
+        setLastError(tr("Контейнер не найден. Обновите список."));
+        return;
+    }
+    emit runContainerScriptRequested(engine, identifier, containerPath);
+}
+
 QVariantList ContainerService::attachedScriptGroups(const QString &containerId) const
 {
     QVariantList result;
@@ -338,6 +584,26 @@ QVariantList ContainerService::attachedScriptGroups(const QString &containerId) 
     }
 
     return result;
+}
+
+void ContainerService::reloadAllScripts()
+{
+    QVariantList list;
+    if (m_db.isOpen()) {
+        const QVector<ScriptInfo> scripts = m_db.loadScripts(0);
+        list.reserve(scripts.size());
+        for (const ScriptInfo &script : scripts) {
+            QVariantMap map;
+            map.insert(QStringLiteral("id"), script.id);
+            map.insert(QStringLiteral("groupId"), script.groupId);
+            map.insert(QStringLiteral("name"), script.name);
+            map.insert(QStringLiteral("filePath"), script.filePath); // путь на хосте (уже в БД)
+            map.insert(QStringLiteral("description"), script.description);
+            list.append(map);
+        }
+    }
+    m_allScripts = list;
+    emit allScriptsChanged();
 }
 
 void ContainerService::reloadScriptGroups()
@@ -388,9 +654,25 @@ void ContainerService::rebuildContainers(const QVector<ContainerInfo> &container
         }
         map.insert(QStringLiteral("scriptGroups"), scriptGroups);
 
+        // Отдельные скрипты, привязанные к контейнеру + путь внутри контейнера.
+        const QVariantList containerScriptsList = m_db.loadContainerScripts(container.id);
+        map.insert(QStringLiteral("containerScripts"), containerScriptsList);
+
         list.append(map);
     }
 
     m_containers = list;
+    // Карта containerId -> список скриптов контейнера.
+    QVariantMap scriptsByContainer;
+    for (const QVariant &variant : list) {
+        const QVariantMap map = variant.toMap();
+        scriptsByContainer.insert(map.value(QStringLiteral("id")).toString(),
+                                  map.value(QStringLiteral("containerScripts")));
+    }
+    m_containerScripts.clear();
+    for (auto it = scriptsByContainer.constBegin(); it != scriptsByContainer.constEnd(); ++it)
+        m_containerScripts.insert(it.key(), it.value().toList());
+
     emit containersChanged();
+    emit containerScriptsChanged();
 }

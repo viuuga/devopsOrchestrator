@@ -81,6 +81,7 @@ bool DatabaseMigrator::migrate()
     ensureScriptIdGenerator(problems);
     ensureContainerTable(problems);
     ensureContainerScriptGroupTable(problems);
+    ensureContainerScriptLinkTable(problems);
 
     if (!problems.isEmpty()) {
         m_lastError = QStringLiteral("Схема БД подготовлена не полностью: %1")
@@ -489,6 +490,12 @@ void DatabaseMigrator::ensureContainerTable(QStringList &problems)
                 "false)"),
             &problems);
 
+    // ON CONFLICT (Container_id) для syncContainers требует уникальности.
+    execute(QStringLiteral(
+                "CREATE UNIQUE INDEX IF NOT EXISTS CONTAINER_CONTAINER_ID_UX "
+                "ON CONTAINER (Container_id)"),
+            &problems);
+
     execute(QStringLiteral(
                 "CREATE INDEX IF NOT EXISTS CONTAINER_ENGINE_IDX "
                 "ON CONTAINER (Engine)"),
@@ -540,6 +547,50 @@ void DatabaseMigrator::ensureContainerScriptGroupTable(QStringList &problems)
     execute(QStringLiteral(
                 "CREATE INDEX IF NOT EXISTS CONTAINER_SCRIPT_GROUP_GROUP_IDX "
                 "ON CONTAINER_SCRIPT_GROUP (GROUP_ID)"),
+            &problems);
+}
+
+void DatabaseMigrator::ensureContainerScriptLinkTable(QStringList &problems)
+{
+    // Привязка ОТДЕЛЬНОГО bash-скрипта к контейнеру.
+    // Container_script_path — путь внутри контейнера, где скрипт хранится и запускается.
+    // Отдельно от CONTAINER_SCRIPT_GROUP (привязка целых групп).
+    execute(QStringLiteral(
+                "CREATE TABLE IF NOT EXISTS CONTAINER_SCRIPT_LINK ("
+                "CONTAINER_Container_id VARCHAR(500) NOT NULL, "
+                "BASH_SCRIPT_BASH_SCRIPT_ID INTEGER NOT NULL, "
+                "Container_script_path VARCHAR(2000) NOT NULL, "
+                "Created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                "PRIMARY KEY (CONTAINER_Container_id, BASH_SCRIPT_BASH_SCRIPT_ID))"),
+            &problems);
+
+    execute(QStringLiteral(
+                "DO $$ BEGIN "
+                "IF NOT EXISTS (SELECT 1 FROM pg_constraint "
+                "               WHERE conname = 'container_script_link_container_fk') THEN "
+                "    ALTER TABLE CONTAINER_SCRIPT_LINK "
+                "    ADD CONSTRAINT CONTAINER_SCRIPT_LINK_CONTAINER_FK "
+                "    FOREIGN KEY (CONTAINER_Container_id) "
+                "    REFERENCES CONTAINER (Container_id) ON DELETE CASCADE; "
+                "END IF; "
+                "END $$"),
+            &problems);
+
+    execute(QStringLiteral(
+                "DO $$ BEGIN "
+                "IF NOT EXISTS (SELECT 1 FROM pg_constraint "
+                "               WHERE conname = 'container_script_link_script_fk') THEN "
+                "    ALTER TABLE CONTAINER_SCRIPT_LINK "
+                "    ADD CONSTRAINT CONTAINER_SCRIPT_LINK_SCRIPT_FK "
+                "    FOREIGN KEY (BASH_SCRIPT_BASH_SCRIPT_ID) "
+                "    REFERENCES BASH_SCRIPT (BASH_SCRIPT_ID) ON DELETE CASCADE; "
+                "END IF; "
+                "END $$"),
+            &problems);
+
+    execute(QStringLiteral(
+                "CREATE INDEX IF NOT EXISTS CONTAINER_SCRIPT_LINK_SCRIPT_IDX "
+                "ON CONTAINER_SCRIPT_LINK (BASH_SCRIPT_BASH_SCRIPT_ID)"),
             &problems);
 }
 

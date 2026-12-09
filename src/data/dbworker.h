@@ -72,6 +72,15 @@ public:
     bool detachScriptGroup(const QString &containerId, int groupId);
     QVector<ScriptGroup> loadContainerScriptGroups(const QString &containerId);
 
+    // -------- Привязка ОТДЕЛЬНОГО скрипта к контейнеру --------
+    // containerScriptPath — путь внутри контейнера, где скрипт хранится и запускается.
+    bool attachScriptToContainer(const QString &containerId, int scriptId,
+                                 const QString &containerScriptPath);
+    bool detachScriptFromContainer(const QString &containerId, int scriptId);
+    bool setContainerScriptPath(const QString &containerId, int scriptId,
+                                const QString &containerScriptPath);
+    QVariantList loadContainerScripts(const QString &containerId);
+
     // -------- Запись состояния системы --------
     // Полная синхронизация состояния systemd в БД в одной транзакции.
     bool syncServices(const QVector<ServiceState> &services);

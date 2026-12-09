@@ -50,6 +50,7 @@ private:
     void ensureScriptIdGenerator(QStringList &problems);
     void ensureContainerTable(QStringList &problems);
     void ensureContainerScriptGroupTable(QStringList &problems);
+    void ensureContainerScriptLinkTable(QStringList &problems);
     void synchronizeSequence(const QString &sequence, const QString &table,
                              const QString &column, QStringList &problems);
 
