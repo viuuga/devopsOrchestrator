@@ -1,7 +1,9 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import "../../Constants"
 
-// Поле ввода в стиле SearchField: рамка, плейсхолдер, подсветка фокуса.
+// Поле ввода: рамка, плейсхолдер, подсветка фокуса.
 Rectangle {
     id: field
 
@@ -12,6 +14,7 @@ Rectangle {
     signal accepted()
 
     readonly property bool hasText: input.text.length > 0
+    readonly property bool focused: input.activeFocus
 
     implicitHeight: 34
 
@@ -19,6 +22,10 @@ Rectangle {
     radius: 8
     border.width: 1
     border.color: input.activeFocus ? Colors.accentColor : Colors.panelBorderColor
+
+    Behavior on border.color {
+        ColorAnimation { duration: 140 }
+    }
 
     TextInput {
         id: input
@@ -42,6 +49,7 @@ Rectangle {
     Text {
         anchors {
             left: input.left
+            right: input.right
             verticalCenter: parent.verticalCenter
         }
 
@@ -49,5 +57,6 @@ Rectangle {
         visible: input.text.length === 0 && !input.activeFocus
         color: Colors.secondaryTextColor
         font.pixelSize: 12
+        elide: Text.ElideRight
     }
 }

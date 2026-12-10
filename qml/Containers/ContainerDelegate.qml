@@ -29,10 +29,20 @@ Rectangle {
         return false
     }
 
-    height: 62 + scriptsRowHeight
+    height: 76 + scriptsRowHeight
 
-    readonly property int scriptsRowHeight: 24
-    color: hoverArea.containsMouse ? Colors.itemHoverColor : "transparent"
+    readonly property int scriptsRowHeight: 46
+
+    radius: 8
+    color: hoverArea.containsMouse ? Qt.lighter(Colors.panelColor, 1.12)
+                                   : Colors.chipColor
+    border.width: 1
+    border.color: hoverArea.containsMouse ? Colors.accentColor
+                                          : Colors.dividerColor
+
+    Behavior on color {
+        ColorAnimation { duration: 130 }
+    }
 
     MouseArea {
         id: hoverArea
@@ -221,27 +231,54 @@ Rectangle {
             model: containerService.scriptGroups
 
             delegate: Rectangle {
+                id: scriptGroupCard
+
                 required property var modelData
 
-                width: chipText.width + 18
-                height: 18
-                radius: 9
+                width: 172
+                height: 42
+                radius: 8
 
                 property bool attached:
-                    containerDelegate.isAttached(modelData.id)
+                    containerDelegate.isAttached(scriptGroupCard.modelData.id)
 
-                color: attached ? Colors.chipActiveColor : Colors.chipColor
+                color: scriptGroupCard.attached ? Qt.lighter(Colors.panelColor, 1.25)
+                                : Colors.panelColor
                 border.width: 1
-                border.color: attached ? Colors.accentColor
+                border.color: scriptGroupCard.attached ? Colors.accentColor
                                        : Colors.panelBorderColor
 
-                Text {
-                    id: chipText
+                Behavior on color {
+                    ColorAnimation { duration: 130 }
+                }
 
-                    anchors.centerIn: parent
-                    text: modelData.name + (attached ? "  ×" : "  +")
-                    color: Colors.primaryTextColor
-                    font.pixelSize: 9
+                Column {
+                    anchors {
+                        fill: parent
+                        margins: 7
+                    }
+
+                    spacing: 2
+
+                    Text {
+                        width: parent.width
+                        text: (scriptGroupCard.modelData.name || "Группа")
+                              + (scriptGroupCard.attached ? "   ×" : "   +")
+                        color: Colors.primaryTextColor
+                        font.pixelSize: 10
+                        font.bold: scriptGroupCard.attached
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: (scriptGroupCard.modelData.workDirectory && scriptGroupCard.modelData.workDirectory.length > 0)
+                              ? scriptGroupCard.modelData.workDirectory
+                              : "каталог запуска не задан"
+                        color: Colors.secondaryTextColor
+                        font.pixelSize: 8
+                        elide: Text.ElideMiddle
+                    }
                 }
 
                 MouseArea {
@@ -250,12 +287,12 @@ Rectangle {
                     enabled: !containerService.busy
 
                     onClicked: {
-                        if (attached)
+                        if (scriptGroupCard.attached)
                             containerDelegate.detachScriptGroupRequested(
-                                containerDelegate.modelData.id, modelData.id)
+                                containerDelegate.modelData.id, scriptGroupCard.modelData.id)
                         else
                             containerDelegate.attachScriptGroupRequested(
-                                containerDelegate.modelData.id, modelData.id)
+                                containerDelegate.modelData.id, scriptGroupCard.modelData.id)
                     }
                 }
             }
@@ -269,14 +306,4 @@ Rectangle {
         }
     }
 
-    Rectangle {
-        anchors {
-            left: parent.left
-            right: parent.right
-            bottom: parent.bottom
-        }
-
-        height: 1
-        color: Colors.dividerColor
-    }
 }

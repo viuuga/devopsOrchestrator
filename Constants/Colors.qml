@@ -1,29 +1,41 @@
 pragma Singleton
 import QtQuick
 
+// Тёмная цветовая гамма DevOps Orchestrator.
+//
+// Палитра намеренно строится вокруг тёмно-синих / сланцевых тонов,
+// вайолетового акцента и мягких полутонов. Зеленоватые оттенки не используются.
+//
+// Формат 8-значных hex-цветов Qt: #AARRGGBB.
 QtObject {
-    property color buttonToolbarWindowColor: "#60529C8D"
-    property color rootWindowColor: "#DD515566"
-    property color topToolbarColor: "#516662"
+    // --- Окно и поверхности ---
+    property color rootWindowColor: "#0B0F1A"      // глубокий почти-чёрный фон
+    property color topToolbarColor: "#0E1322"      // полоса окна
+    property color panelColor: "#141A2A"           // карточки / панели
+    property color panelBorderColor: "#2A3350"     // тонкие границы
+    property color listHeaderColor: "#1B2236"      // шапки списков
+    property color inputColor: "#10162A"           // поля ввода
+    property color chipColor: "#1F2236"            // чипы / вторичные блоки
+    property color buttonColor: "#242C44"          // обычные кнопки
+    property color buttonDisabledColor: "#1A1F2E"
+    property color buttonToolbarWindowColor: "#3D4156"
 
-    property color panelColor: "#B03C4A47"
-    property color panelBorderColor: "#405F5A"
-    property color listHeaderColor: "#802E3A38"
-    property color primaryTextColor: "#F2F5F4"
-    property color secondaryTextColor: "#A9B8B4"
-    property color inactiveColor: "#7B8A86"
-    property color accentColor: "#7FD1B9"
-    property color successColor: "#5FD08A"
-    property color warningColor: "#E6B85C"
-    property color dangerColor: "#E06C75"
-    property color dividerColor: "#26474440"
-    property color itemHoverColor: "#24FFFFFF"
-    property color itemSelectedColor: "#3D7FD1B9"
-    property color inputColor: "#66252F2D"
-    property color chipColor: "#55252F2D"
-    property color chipActiveColor: "#4D7FD1B9"
-    property color buttonColor: "#403F4C49"
-    property color buttonDisabledColor: "#262B302E"
-    property color dangerButtonColor: "#7AE06C75"
-    property color buttonTextColor: "#10201D"
+    // --- Акценты ---
+    property color accentColor: "#8B7CFF"          // вайолетовый акцент
+    property color itemHoverColor: "#24FFFFFF"     // подсветка строк
+    property color itemSelectedColor: "#3D8B7CFF"  // выделение (альфа + accent)
+    property color chipActiveColor: "#4D8B7CFF"
+    property color dangerButtonColor: "#7AF06C7D"
+
+    // --- Текст ---
+    property color primaryTextColor: "#E8ECF4"
+    property color secondaryTextColor: "#8B95AD"
+    property color inactiveColor: "#5B6478"
+    property color buttonTextColor: "#0B0F1A"      // текст на акцентных кнопках
+    property color dividerColor: "#1F2A44"
+
+    // --- Семантика ---
+    property color successColor: "#4FC3F7"         // «активно» — холодный голубой
+    property color warningColor: "#E8B34B"
+    property color dangerColor: "#F06C7D"
 }

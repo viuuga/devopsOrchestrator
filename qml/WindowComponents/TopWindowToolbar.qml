@@ -11,8 +11,8 @@ Rectangle {
 
     color: Colors.topToolbarColor
 
-    topLeftRadius: parent.radius
-    topRightRadius: parent.radius
+    topLeftRadius: SizeConsts.panelRadius
+    topRightRadius: SizeConsts.panelRadius
     height: SizeConsts.windowTopToolbarHeight
 
     MouseArea {
@@ -54,13 +54,14 @@ Rectangle {
         id: titleLabel
 
         text: StringConsts.title
-        color: "black"
+        color: Colors.primaryTextColor
         font.pixelSize: 12
+        font.bold: true
         verticalAlignment: Text.AlignVCenter
 
         anchors {
             left: parent.left
-            leftMargin: 10
+            leftMargin: 12
         }
 
         height: parent.height

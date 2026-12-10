@@ -62,6 +62,7 @@ Rectangle {
         }
 
         clip: true
+        spacing: 8
         model: scriptService.scripts
 
         delegate: ScriptDelegate {

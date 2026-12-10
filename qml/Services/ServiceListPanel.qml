@@ -82,6 +82,7 @@ Rectangle {
         }
 
         clip: true
+        spacing: 8
         model: serviceManager.services
 
         delegate: ServiceDelegate {

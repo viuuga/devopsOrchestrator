@@ -48,7 +48,7 @@ Item {
     Rectangle {
         id: card
         width: 640
-        height: 560
+        height: 630
         anchors.centerIn: parent
         radius: SizeConsts.panelRadius
         color: Colors.panelColor
@@ -105,7 +105,7 @@ Item {
             // Список всех image
             Rectangle {
                 width: parent.width
-                height: 150
+                height: 220
                 color: Colors.inputColor
                 radius: 8
                 border.width: 1
@@ -126,32 +126,98 @@ Item {
                     anchors.fill: parent
                     anchors.margins: 6
                     clip: true
+                    spacing: 6
                     model: containerService.images
 
                     delegate: Rectangle {
-                        required property var modelData
-                        width: ListView.view.width
-                        height: 28
-                        color: "transparent"
+                        id: imageCard
 
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.margins: 6
-                            text: (modelData.engine ? modelData.engine + " · " : "")
-                                  + (modelData.image || modelData.name || "")
-                                  + (modelData.tag ? "" : "")
-                            color: Colors.primaryTextColor
-                            font.pixelSize: 10
-                            elide: Text.ElideMiddle
+                        required property var modelData
+
+                        readonly property string imageName:
+                            modelData.image || modelData.name || ""
+
+                        width: ListView.view.width
+                        height: 56
+                        radius: 8
+
+                        color: imageCardArea.containsMouse
+                               ? Qt.lighter(Colors.panelColor, 1.14)
+                               : Colors.panelColor
+                        border.width: 1
+                        border.color: imageCardArea.containsMouse ? Colors.accentColor
+                                                                  : Colors.panelBorderColor
+
+                        Behavior on color {
+                            ColorAnimation { duration: 130 }
+                        }
+
+                        Row {
+                            anchors {
+                                fill: parent
+                                margins: 8
+                            }
+
+                            spacing: 8
+
+                            Rectangle {
+                                width: 34
+                                height: 34
+                                radius: 8
+                                color: Colors.chipColor
+                                border.width: 1
+                                border.color: Colors.panelBorderColor
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.engine === "podman" ? "P" : "D"
+                                    color: Colors.accentColor
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                }
+                            }
+
+                            Column {
+                                width: parent.width - 42
+                                spacing: 2
+
+                                Text {
+                                    width: parent.width
+                                    text: imageCard.imageName || "Образ"
+                                    color: Colors.primaryTextColor
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    elide: Text.ElideMiddle
+                                }
+
+                                Text {
+                                    width: parent.width
+                                    text: {
+                                        var parts = []
+                                        if (modelData.engine)
+                                            parts.push(modelData.engine)
+                                        if (modelData.repository && modelData.repository !== "<none>")
+                                            parts.push(modelData.repository)
+                                        if (modelData.tag && modelData.tag !== "<none>")
+                                            parts.push(modelData.tag)
+                                        if (modelData.id)
+                                            parts.push(String(modelData.id).substring(0, 12))
+                                        return parts.length > 0 ? parts.join("  ·  ") : "нет метаданных"
+                                    }
+                                    color: Colors.secondaryTextColor
+                                    font.pixelSize: 9
+                                    elide: Text.ElideMiddle
+                                }
+                            }
                         }
 
                         MouseArea {
+                            id: imageCardArea
+
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                imageInput.text = modelData.image || modelData.name || ""
+                                imageInput.text = imageCard.imageName
                                 if (modelData.engine)
                                     dialog.engine = modelData.engine
                             }

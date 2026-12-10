@@ -76,6 +76,7 @@ Rectangle {
         }
 
         clip: true
+        spacing: 8
         model: scriptService.groups
 
         delegate: GroupDelegate {

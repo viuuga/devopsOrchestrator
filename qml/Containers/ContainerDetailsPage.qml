@@ -188,14 +188,16 @@ Item {
 
                     Text { text: "Присоединить скрипт к контейнеру"; color: Colors.primaryTextColor; font.pixelSize: 13; font.bold: true }
 
-                    Row {
+                    Column {
                         width: parent.width
-                        spacing: 8
+                        spacing: 12
 
-                        // Список всех скриптов (хост-путь уже в БД filePath)
+                        // Список всех скриптов: каждый скрипт — отдельный
+                        // блок с основной информацией (имя, хост-путь,
+                        // описание, группа). Хост-путь уже в БД filePath.
                         Rectangle {
-                            width: parent.width * 0.45
-                            height: 120
+                            width: parent.width
+                            height: 260
                             color: Colors.inputColor
                             radius: 8
                             border.width: 1
@@ -204,28 +206,113 @@ Item {
 
                             ListView {
                                 anchors.fill: parent
-                                anchors.margins: 4
+                                anchors.margins: 8
                                 clip: true
+                                spacing: 8
                                 model: containerService.allScripts
 
                                 delegate: Rectangle {
-                                    required property var modelData
-                                    width: ListView.view.width
-                                    height: 24
-                                    color: "transparent"
+                                    id: scriptCard
 
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.margins: 4
-                                        text: modelData.name + "  ·  " + modelData.filePath
-                                        color: Colors.primaryTextColor
-                                        font.pixelSize: 9
-                                        elide: Text.ElideMiddle
+                                    required property var modelData
+
+                                    readonly property bool selected:
+                                        containerDetailsPage.attachScriptId === modelData.id
+
+                                    width: ListView.view.width
+                                    height: 96
+                                    radius: 8
+
+                                    color: selected ? Qt.lighter(Colors.panelColor, 1.25)
+                                         : (scriptCardArea.containsMouse
+                                            ? Qt.lighter(Colors.panelColor, 1.12)
+                                            : Colors.panelColor)
+                                    border.width: 1
+                                    border.color: selected ? Colors.accentColor
+                                                           : Colors.panelBorderColor
+
+                                    Behavior on color {
+                                        ColorAnimation { duration: 130 }
+                                    }
+
+                                    Rectangle {
+                                        id: scriptBadge
+
+                                        width: 38
+                                        height: 38
+                                        radius: 9
+
+                                        anchors {
+                                            left: parent.left
+                                            leftMargin: 10
+                                            verticalCenter: parent.verticalCenter
+                                        }
+
+                                        color: scriptCard.selected ? Colors.accentColor
+                                                                  : Colors.chipColor
+                                        border.width: 1
+                                        border.color: Colors.panelBorderColor
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: ".sh"
+                                            color: scriptCard.selected ? Colors.buttonTextColor
+                                                                       : Colors.accentColor
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                        }
+                                    }
+
+                                    Column {
+                                        anchors {
+                                            left: scriptBadge.right
+                                            leftMargin: 10
+                                            right: parent.right
+                                            rightMargin: 10
+                                            verticalCenter: parent.verticalCenter
+                                        }
+
+                                        spacing: 3
+
+                                        Text {
+                                            width: parent.width
+                                            text: modelData.name || "Скрипт"
+                                            color: Colors.primaryTextColor
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            width: parent.width
+                                            text: "Хост: " + (modelData.filePath || "—")
+                                            color: Colors.secondaryTextColor
+                                            font.pixelSize: 9
+                                            elide: Text.ElideMiddle
+                                        }
+
+                                        Text {
+                                            width: parent.width
+                                            visible: (modelData.description || "").length > 0
+                                            text: modelData.description
+                                            color: Colors.inactiveColor
+                                            font.pixelSize: 9
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            width: parent.width
+                                            text: "Группа №" + (modelData.groupId || 0)
+                                                  + (scriptCard.selected ? "  ·  выбран" : "")
+                                            color: scriptCard.selected ? Colors.accentColor
+                                                                       : Colors.inactiveColor
+                                            font.pixelSize: 9
+                                        }
                                     }
 
                                     MouseArea {
+                                        id: scriptCardArea
+
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
@@ -249,13 +336,13 @@ Item {
                         }
 
                         Column {
-                            width: parent.width * 0.55
+                            width: parent.width
                             spacing: 6
 
                             Text {
                                 text: containerDetailsPage.attachScriptId > 0
                                       ? "Выбран скрипт id=" + containerDetailsPage.attachScriptId
-                                      : "Выберите скрипт слева"
+                                      : "Выберите блок скрипта выше"
                                 color: Colors.secondaryTextColor
                                 font.pixelSize: 10
                             }
@@ -277,6 +364,7 @@ Item {
                                     height: 30
                                     compact: true
                                     text: "Присоединить"
+                                    primary: true
                                     enabled: containerDetailsPage.attachScriptId > 0 && containerPathInput.text.trim().length > 0
                                     onClicked: {
                                         containerService.attachScriptToContainer(

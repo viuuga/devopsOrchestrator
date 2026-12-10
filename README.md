@@ -14,7 +14,7 @@ Qt 6 / QML приложение для управления службами Lin
   (интервал настраивается).
 - Поиск по имени и описанию, фильтры по состоянию.
 - Хранение служб и истории изменения статусов в PostgreSQL
-  (таблицы `DAEMON` и `DAEMON_STATUS_CHANGE`).
+  (таблицы `SERVICE` и `SERVICE_STATUS_CHANGE`).
 - Интерфейс читает данные только из PostgreSQL и не обращается к `systemd`
   напрямую.
 - Bash-скрипты: группы с каталогом запуска, создание скрипта по названию
@@ -72,8 +72,8 @@ Qt 6 / QML приложение для управления службами Lin
 
 1. раз в `DEVOPS_SYSTEM_POLL_INTERVAL_MS` (по умолчанию 10 секунд) он
    читает состояние служб;
-2. записывает состояние в `DAEMON`, а переходы статусов — в
-   `DAEMON_STATUS_CHANGE`;
+2. записывает состояние в `SERVICE`, а переходы статусов — в
+   `SERVICE_STATUS_CHANGE`;
 3. после успешной записи сообщает интерфейсу, что данные обновились;
 4. интерфейс перечитывает службы из БД и только затем обновляет список.
 
@@ -111,7 +111,7 @@ Qt 6 / QML приложение для управления службами Lin
 | Слой | Классы | Ответственность |
 |---|---|---|
 | Конфигурация | `AppConfig`, `EnvLoader` | чтение `.env`, значения по умолчанию |
-| Доступ к данным | `DatabaseSession`, `DatabaseTransaction`, `dbWorker`, `DatabaseMigrator` | подключение, весь SQL, транзакции, схема |
+| Доступ к данным | `DatabaseSession`, `DatabaseTransaction`, `dbWorker` | подключение, весь SQL, транзакции, read-only проверка схемы |
 | Домен | `ServiceState`, `ScriptGroup`, `ScriptInfo`, `ContainerInfo` | value object'ы строки, скрипта и контейнера |
 | Безопасность | `SudoSession` | пароль sudo на время сессии, проверка и очистка |
 | Фоновый поток | `ServiceSystemWorker`, `ServicePoller`, `SystemctlParser`, `ServiceAction`, `SystemStateWriter`, `Systemctl`, `CommandRunner`, `ScriptWorker`, `ContainerWorker` | `systemctl`, разбор вывода, очередь действий, запись в БД, запуск скриптов и контейнеров |
@@ -123,7 +123,9 @@ Qt 6 / QML приложение для управления службами Lin
 и отдаёт QML стабильный набор свойств и методов. `ScriptService` и
 `ContainerService` устроены по тому же принципу.
 
-**Все SQL-запросы проекта находятся в одном файле — `src/data/dbworker.cpp`.**
+**Все runtime SQL-запросы приложения находятся в одном файле —
+`src/data/dbworker.cpp`.** Отдельный standalone DDL схемы лежит в
+`db_shema/lastddl_v2.sql`; он не является runtime-миграцией.
 Каждый модуль, которому нужна база (читатель интерфейса, писатель фонового
 потока, скрипты, контейнеры), создаёт свой экземпляр `dbWorker` в своём
 потоке: у `QSqlDatabase` не бывает конфликтов'affinity потоков, а текст
@@ -163,7 +165,6 @@ cp .env.example .env
 | `DEVOPS_DB_USER` | `postgres` | Пользователь БД |
 | `DEVOPS_DB_PASSWORD` | пусто | Пароль БД |
 | `DEVOPS_DB_CONNECT_TIMEOUT` | `3` | Тайм-аут подключения, секунды |
-| `DEVOPS_DB_AUTO_MIGRATE` | `true` | Автоматически готовить схему при запуске |
 | `DEVOPS_DB_RETRY_INTERVAL_SECONDS` | `30` | Интервал переподключения к БД |
 | `DEVOPS_SYSTEM_POLL_INTERVAL_MS` | `10000` | Период опроса systemd фоновым потоком |
 | `DEVOPS_UI_DB_REFRESH_INTERVAL_MS` | `2000` | Период перечитывания данных из БД интерфейсом |
@@ -176,62 +177,55 @@ cp .env.example .env
 
 ## База данных
 
-Приложение использует существующую схему из `db_shema/ddl.txt`.
+Каноническая итоговая схема — **`db_shema/lastddl_v2.sql`**.
+Отдельного каталога `db_shema/migrations`, runtime-миграций и
+`DatabaseMigrator` нет. Для любого изменения схемы базу пересоздают заново
+и применяют этот DDL; данные, которые нужно сохранить, переносятся отдельно.
 
 При запуске C++-код:
 
 1. подключается к PostgreSQL по параметрам из `.env`;
-2. проверяет наличие таблиц `DAEMON` и `DAEMON_STATUS_CHANGE`;
-   если их нет, примените схему из `db_shema/ddl.txt`;
-3. при `DEVOPS_DB_AUTO_MIGRATE=true` сам применяет недостающие изменения:
-   - разрешает `DAEMON.IMAGE_Image_ID` быть `NULL`;
-   - добавляет уникальный индекс по `DAEMON.System_name`;
-   - меняет `DAEMON_STATUS_CHANGE.Time_change` на `TIMESTAMP`;
-   - создаёт последовательности и триггеры для `DEMON_ID` и `ID`,
-     если их нет;
-   - создаёт таблицу `SCRIPT_GROUP`, колонку `BASH_SCRIPT.GROUP_ID`
-     и генераторы `SCRIPT_GROUP_ID`, `BASH_SCRIPT_ID`, если их нет;
-4. выполняет пробную запись в транзакции и откатывает её, чтобы
-   убедиться, что данные действительно сохраняются.
+2. проверяет наличие обязательных таблиц;
+3. не выполняет `CREATE`, `ALTER`, `DROP`, `CREATE SEQUENCE`,
+   `CREATE TRIGGER`, `CREATE OR REPLACE FUNCTION` и другие migration-операции.
 
-Ручная миграция больше не обязательна, но файлы
-`db_shema/migrations/001_service_management.sql`,
-`db_shema/migrations/002_bash_scripts.sql` и
-`db_shema/migrations/003_containers.sql` и
-`db_shema/migrations/004_container_script_group.sql` можно применить вручную:
+Пример полного пересоздания базы (необратимо удаляет данные; путь к
+`db_shema` зависит от каталога, из которого запускается `psql`):
 
 ```bash
+createdb project_1
 psql -h localhost -p 5432 -U postgres -d project_1 \
-     -f db_shema/migrations/001_service_management.sql \
-     -f db_shema/migrations/002_bash_scripts.sql \
-     -f db_shema/migrations/003_containers.sql \
-     -f db_shema/migrations/004_container_script_group.sql
+     -f db_shema/lastddl_v2.sql
 ```
+
+Для уже существующей базы сначала сделать backup, затем удалить/создать базу
+или очистить schema и применить `lastddl_v2.sql`. `DROP SCHEMA public CASCADE`
+допустим только после явного подтверждения полной потери текущих данных.
 
 Что хранится:
 
-- `DAEMON` — по строке на службу: `System_name` (имя systemd-юнита),
-  `Name` (описание), `Status` (`active/subState`), а также
-  `Load_state`, `Unit_file_state`, `Main_pid`, `Updated_at`;
-- `DAEMON_STATUS_CHANGE` — каждый переход статуса с датой и временем;
-- `SCRIPT_GROUP` — группа скриптов: `Name` и `Work_directory` (каталог,
-  из которого запускаются скрипты группы);
-- `BASH_SCRIPT` — по строке на скрипт: `Name`, `Description`,
-  `File_path` (путь к файлу) и `GROUP_ID`. Тело скрипта в БД не хранится:
-  оно остаётся файлом в `<проект>/scripts`, в базу записывается только путь.
-- `CONTAINER` — по строке на контейнер Docker/Podman: `Container_id`,
-  `Name`, `Image`, `Engine` (docker/podman), `State`, `Status`.
-  Обновляется фоновым опросом `docker ps -a` / `podman ps -a`
-  (UPSERT по `Container_id`, исчезнувшие контейнеры удаляются).
-- `CONTAINER_SCRIPT_GROUP` — связь контейнер ↔ группа скриптов:
-  `CONTAINER_Container_id` + `GROUP_ID`, `PRIMARY KEY (CONTAINER_Container_id,
-  GROUP_ID)`, `ON DELETE CASCADE`. Привязки переживают повторную синхронизацию
-  `CONTAINER`.
-
-Без подключения к PostgreSQL интерфейс не показывает список служб:
-он сообщает об ошибке подключения и продолжает попытки подключиться.
-Фоновый поток при этом продолжает опрашивать систему и записывает
-состояние в БД сразу, как только соединение восстановится.
+- `service` — по строке на службу: `system_name` (имя systemd-юнита),
+  `name` (описание), `status` (`active/subState`), а также
+  `load_state`, `unit_file_state`, `main_pid`, `updated_at`;
+- `service_status_change` — каждый переход статуса с датой и временем:
+  `previous_status`, `new_status`, `changed_at`, `service_id`;
+- `script_group` — группа скриптов: `name`, `work_directory` (каталог,
+  из которого запускаются скрипты группы), `description`, `created_at`;
+- `bash_script` — по строке на скрипт: `name`, `description`,
+  `file_path` (путь к файлу на хосте), `group_id`, `created_at`. Тело скрипта
+  в БД не хранится: оно остаётся файлом в `<проект>/scripts`.
+- `container` — по строке на контейнер Docker/Podman: `container_id`
+  (Docker/Podman ID или name, `TEXT`), `name`, `image`, `engine`
+  (docker/podman), `state`, `status`, `created_at`. Обновляется фоновым
+  опросом `docker ps -a` / `podman ps -a` (UPSERT по `container_id`,
+  исчезнувшие контейнеры удаляются); numeric `id` — surrogate key.
+- `container_script_group` — связь контейнер ↔ группа скриптов:
+  `container_id` (`TEXT`, **не** numeric `container.id`) + `group_id`;
+  `PRIMARY KEY (container_id, group_id)`, `ON DELETE CASCADE`.
+  Привязки переживают повторную синхронизацию `container`.
+- `container_script_link` — привязка отдельного скрипта к контейнеру:
+  `container_id` + `bash_script_id`, `container_script_path`;
+  `PRIMARY KEY (container_id, bash_script_id)`, `ON DELETE CASCADE`.
 
 ## Сборка
 
