@@ -5,9 +5,9 @@ import "../../Constants"
 
 // Стартовая страница приложения: выбор раздела.
 //
-// Три вкладки не просто стоят по центру: они делят экран на три равные
-// вертикальные части. Наведение на часть плавно расширяет её за счёт соседей,
-// оставляя общую ширину экрана неизменной.
+// Три вкладки делят экран на три равные вертикальные части.
+// При наведении карточка плавно подсвечивается без изменения ширины,
+// чтобы текст и вёрстка не смещались.
 Item {
     id: homePage
 
@@ -16,17 +16,6 @@ Item {
     signal openContainers()
 
     property int hoveredIndex: -1
-
-    // Доля ширины экрана для панели `index`.
-    // Без наведения — треть каждой; при наведении — активная растёт,
-    // две остальные сужаются. Сумма всегда равна 1.
-    function share(index) {
-        if (homePage.hoveredIndex < 0)
-            return 1.0 / 3.0
-        if (homePage.hoveredIndex === index)
-            return 0.46
-        return 0.27
-    }
 
     function openSection(page) {
         if (page === "services")
@@ -82,7 +71,7 @@ Item {
                 readonly property bool hovered: homePage.hoveredIndex === panel.index
                 readonly property color baseTint: panel.modelData.tint
 
-                width: homePage.width * homePage.share(panel.index)
+                width: homePage.width / 3.0
                 height: homePage.height
                 clip: true
 
@@ -92,13 +81,6 @@ Item {
                 border.width: 1
                 border.color: panel.hovered ? Colors.accentColor
                                             : Colors.panelBorderColor
-
-                Behavior on width {
-                    NumberAnimation {
-                        duration: 320
-                        easing.type: Easing.OutCubic
-                    }
-                }
 
                 Behavior on color {
                     ColorAnimation { duration: 220 }
@@ -202,7 +184,6 @@ Item {
                         color: Colors.inactiveColor
                         font.pixelSize: 10
                         wrapMode: Text.Wrap
-                        visible: panel.width > 320
                         opacity: panel.hovered ? 1 : 0.75
 
                         Behavior on opacity {

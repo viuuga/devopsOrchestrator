@@ -33,8 +33,12 @@ QVector<ContainerInfo> ContainerParser::parseContainerList(
         ContainerInfo container;
         container.engine = engine;
 
-        const QJsonValue idValue = obj.value(QStringLiteral("Id"));
-        container.id = idValue.isString() ? idValue.toString() : QString();
+        QString id = obj.value(QStringLiteral("ID")).toString();
+        if (id.isEmpty())
+            id = obj.value(QStringLiteral("Id")).toString();
+        if (id.isEmpty())
+            id = obj.value(QStringLiteral("ContainerID")).toString();
+        container.id = id;
 
         const QJsonValue namesValue = obj.value(QStringLiteral("Names"));
         QString name;
@@ -56,7 +60,9 @@ QVector<ContainerInfo> ContainerParser::parseContainerList(
         const QJsonValue statusValue = obj.value(QStringLiteral("Status"));
         container.status = statusValue.isString() ? statusValue.toString() : QString();
 
-        if (container.id.isEmpty() && container.name.isEmpty())
+        if (container.id.isEmpty())
+            container.id = container.name;
+        if (container.id.isEmpty())
             continue;
 
         list.append(container);
