@@ -57,6 +57,10 @@ public:
     bool removeScript(int scriptId);
     bool removeGroup(int groupId);
 
+    // -------- Логи скриптов --------
+    bool saveScriptLog(int scriptId, const QString &logPath);
+    QVariantList loadScriptLogs(int scriptId, int limit = 100);
+
     // -------- Контейнеры --------
     QVector<ContainerInfo> loadContainers();
 

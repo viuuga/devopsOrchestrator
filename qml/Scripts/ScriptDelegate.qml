@@ -19,11 +19,11 @@ Rectangle {
     height: 76
     radius: 8
 
-    color: hoverArea.containsMouse ? Qt.lighter(Colors.panelColor, 1.14)
-                                   : Colors.chipColor
+    color: hoverArea.containsMouse ? Colors.panelHoverColor
+                                   : Colors.panelColor
     border.width: 1
-    border.color: hoverArea.containsMouse ? Colors.panelBorderColor
-                                          : Colors.dividerColor
+    border.color: hoverArea.containsMouse ? Colors.accentColor
+                                          : Colors.panelBorderColor
 
     Behavior on color {
         ColorAnimation { duration: 130 }

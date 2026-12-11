@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import "../CommonElements"
 import "../Containers"
 import "../Services"
@@ -193,6 +194,7 @@ Item {
             clip: true
             spacing: 8
             model: containerService.containers
+            ScrollBar.vertical: AppScrollBar {}
 
             delegate: ContainerDelegate {
                 width: ListView.view.width

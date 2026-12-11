@@ -100,6 +100,7 @@ qt_add_resources(appproject_1 "app"
         qml/CommonElements/InputField.qml
         qml/CommonElements/ServiceDelegate.qml
         qml/CommonElements/SudoPasswordDialog.qml
+        qml/CommonElements/AppScrollBar.qml
 
         qml/Services/ServicesToolbar.qml
         qml/Services/StateFilterBar.qml

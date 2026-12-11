@@ -900,6 +900,78 @@ QVariantList dbWorker::loadContainerScripts(const QString &containerId)
 }
 
 
+bool dbWorker::saveScriptLog(int scriptId, const QString &logPath)
+{
+    m_error.clear();
+
+    if (scriptId <= 0 || logPath.trimmed().isEmpty()) {
+        m_error = QStringLiteral("Некорректный скрипт или путь к логу.");
+        return false;
+    }
+
+    if (!ensureOpen()) {
+        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        return false;
+    }
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "INSERT INTO logs (bash_script_id, log_path) "
+        "VALUES (:script_id, :log_path)"));
+    query.bindValue(QStringLiteral(":script_id"), scriptId);
+    query.bindValue(QStringLiteral(":log_path"), shortened(logPath.trimmed(), 1000));
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+
+QVariantList dbWorker::loadScriptLogs(int scriptId, int limit)
+{
+    QVariantList list;
+    m_error.clear();
+
+    if (scriptId <= 0)
+        return list;
+    if (limit <= 0)
+        limit = 100;
+    if (!ensureOpen())
+        return list;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "SELECT id, log_path, logged_at "
+        "FROM logs "
+        "WHERE bash_script_id = :script_id "
+        "ORDER BY logged_at DESC, id DESC "
+        "LIMIT :limit"));
+    query.bindValue(QStringLiteral(":script_id"), scriptId);
+    query.bindValue(QStringLiteral(":limit"), limit);
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return list;
+    }
+
+    while (query.next()) {
+        QVariantMap map;
+        map.insert(QStringLiteral("id"), query.value(0).toInt());
+        map.insert(QStringLiteral("logPath"), query.value(1).toString());
+
+        const QVariant timeValue = query.value(2);
+        QDateTime time = timeValue.toDateTime();
+        if (!time.isValid() && timeValue.toDate().isValid())
+            time = QDateTime(timeValue.toDate(), QTime(0, 0));
+        map.insert(QStringLiteral("loggedAt"), time.isValid() ? time.toLocalTime() : time);
+        list.append(map);
+    }
+    return list;
+}
+
+
 bool dbWorker::verifySchema()
 {
     m_error.clear();
@@ -914,7 +986,8 @@ bool dbWorker::verifySchema()
         QStringLiteral("bash_script"),
         QStringLiteral("container"),
         QStringLiteral("container_script_group"),
-        QStringLiteral("container_script_link")
+        QStringLiteral("container_script_link"),
+        QStringLiteral("logs")
     };
 
     QSqlQuery query(m_session->database());

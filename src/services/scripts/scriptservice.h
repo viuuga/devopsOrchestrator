@@ -1,8 +1,10 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QHash>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QThread>
 #include <QVariantList>
 #include <QVariantMap>
@@ -77,7 +79,10 @@ public:
                                   const QString &body, const QString &description);
 
     // Запустить скрипт в отдельном потоке (bash из рабочего каталога группы).
-    Q_INVOKABLE void runScript(int scriptId);
+    Q_INVOKABLE void runScript(int scriptId, const QString &arguments = QString());
+
+    // Переключить активный скрипт для отображения его лога.
+    Q_INVOKABLE void setActiveScript(int scriptId);
 
     // Остановить текущий запуск скрипта.
     Q_INVOKABLE void stopScript();
@@ -98,6 +103,10 @@ public:
     // Очистить лог текущего/последнего запуска.
     Q_INVOKABLE void clearScriptOutput();
 
+    // История логов запуска скрипта (из таблицы logs) и чтение файла лога.
+    Q_INVOKABLE QVariantList scriptLogs(int scriptId);
+    Q_INVOKABLE QString readLogFile(const QString &logPath) const;
+
 signals:
     void groupsChanged();
     void scriptsChanged();
@@ -113,10 +122,12 @@ signals:
     // Итог запуска: имя скрипта, код возврата, объединённый вывод, успех.
     void scriptFinished(const QString &name, int exitCode,
                         const QString &output, bool success);
+    void scriptLogsChanged(int scriptId);
 
     // В фоновый поток.
     void runScriptRequested(const QString &filePath,
-                            const QString &workingDirectory);
+                            const QString &workingDirectory,
+                            const QStringList &arguments);
 
 private slots:
     void onScriptRunFinished(const QString &filePath, int exitCode,
@@ -157,4 +168,6 @@ private:
     QString m_lastDatabaseError;
     QString m_lastError;
     QString m_scriptOutput;
+    QString m_activeScriptFilePath;
+    QHash<QString, QString> m_scriptOutputs;
 };

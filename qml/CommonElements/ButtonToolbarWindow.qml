@@ -7,30 +7,39 @@ import "../../Constants"
 Rectangle {
     id: buttonToolbarWindow
 
-    readonly property real baseHeight: parent.height / 1.5
-
     // state: closeWindowAction / minimizeWindowAction / maximizeWindowAction
-    height: {
-        if (buttonToolbarWindowArea.pressed)
-            return baseHeight * 1.3
-        if (buttonToolbarWindowArea.containsMouse)
-            return baseHeight * 1.2
-        return baseHeight
-    }
-    width: height * 1.5
+    state: "closeWindowAction"
 
-    radius: height / 3
+    width: 28
+    height: 28
+    radius: 6
+
+    readonly property bool isClose: state === "closeWindowAction"
 
     color: {
-        if (buttonToolbarWindowArea.pressed)
-            return Qt.darker(Colors.buttonToolbarWindowColor, 1.2)
-        if (buttonToolbarWindowArea.containsMouse)
-            return Qt.lighter(Colors.buttonToolbarWindowColor, 1.3)
-        return Colors.buttonToolbarWindowColor
+        if (buttonToolbarWindowArea.containsMouse || buttonToolbarWindowArea.pressed)
+            return isClose ? Colors.dangerBgColor : Colors.panelHoverColor
+        return "transparent"
     }
 
-    // Сохраняем совместимость: TopWindowToolbar задаёт `state`.
-    // QML `state` — встроенное свойство Item; используем его как режим действия.
+    Text {
+        anchors.centerIn: parent
+        text: {
+            if (buttonToolbarWindow.state === "minimizeWindowAction")
+                return "—"
+            if (buttonToolbarWindow.state === "maximizeWindowAction")
+                return "□"
+            return "×"
+        }
+        color: {
+            if (buttonToolbarWindow.isClose && (buttonToolbarWindowArea.containsMouse || buttonToolbarWindowArea.pressed))
+                return Colors.dangerColor
+            return Colors.secondaryTextColor
+        }
+        font.pixelSize: buttonToolbarWindow.isClose ? 16 : 12
+        font.weight: Font.Medium
+    }
+
     function trigger() {
         if (state === "minimizeWindowAction") {
             Window.window.showMinimized()
@@ -44,8 +53,6 @@ Rectangle {
         }
     }
 
-    state: "closeWindowAction"
-
     MouseArea {
         id: buttonToolbarWindowArea
 
@@ -55,17 +62,7 @@ Rectangle {
         onClicked: buttonToolbarWindow.trigger()
     }
 
-    Behavior on height {
-        NumberAnimation {
-            duration: 150
-            easing.type: Easing.OutQuad
-        }
-    }
-
     Behavior on color {
-        ColorAnimation {
-            duration: 150
-            easing.type: Easing.OutQuad
-        }
+        ColorAnimation { duration: 120 }
     }
 }

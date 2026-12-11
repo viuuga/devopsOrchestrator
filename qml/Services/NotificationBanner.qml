@@ -17,9 +17,9 @@ Rectangle {
     visible: opacity > 0
     opacity: banner.text.length > 0 ? 1 : 0
 
-    color: banner.isError ? "#DE45232F" : "#DE16324A"
+    color: banner.isError ? Colors.dangerBgColor : Colors.successBgColor
     border.width: 1
-    border.color: banner.isError ? Colors.dangerColor : Colors.accentColor
+    border.color: banner.isError ? Colors.dangerColor : Colors.successColor
 
     Behavior on opacity {
         NumberAnimation { duration: 180 }

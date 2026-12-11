@@ -20,16 +20,16 @@ Rectangle {
 
     color: {
         if (isSelected)
-            return Qt.lighter(Colors.panelColor, 1.22)
+            return Colors.itemSelectedColor
         if (hoverArea.containsMouse)
-            return Qt.lighter(Colors.panelColor, 1.12)
-        return Colors.chipColor
+            return Colors.panelHoverColor
+        return Colors.inputColor
     }
 
     border.width: 1
     border.color: isSelected ? Colors.accentColor
-                             : (hoverArea.containsMouse ? Colors.panelBorderColor
-                                                        : Colors.dividerColor)
+                             : (hoverArea.containsMouse ? Colors.accentColor
+                                                        : Colors.panelBorderColor)
 
     Behavior on color {
         ColorAnimation { duration: 130 }

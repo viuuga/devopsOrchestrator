@@ -24,24 +24,20 @@ Item {
 
                 width: chipLabel.implicitWidth + 24
                 height: 26
-                radius: 13
-                color: serviceManager.stateFilter === filterChip.filterValue
-                       ? Colors.chipActiveColor
-                       : Colors.chipColor
-                border.width: 1
-                border.color: serviceManager.stateFilter === filterChip.filterValue
-                              ? Colors.accentColor
-                              : "transparent"
+                radius: 6
+                readonly property bool active: serviceManager.stateFilter === filterChip.filterValue
+                color: active ? Colors.accentColor : Colors.panelColor
+                border.width: active ? 0 : 1
+                border.color: Colors.panelBorderColor
 
                 Text {
                     id: chipLabel
 
                     anchors.centerIn: parent
                     text: filterChip.filterLabel
-                    color: serviceManager.stateFilter === filterChip.filterValue
-                           ? Colors.primaryTextColor
-                           : Colors.secondaryTextColor
-                    font.pixelSize: 10
+                    color: filterChip.active ? Colors.buttonTextColor : Colors.secondaryTextColor
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
                 }
 
                 MouseArea {

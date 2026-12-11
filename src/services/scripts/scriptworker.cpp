@@ -5,6 +5,8 @@
 ScriptWorker::ScriptWorker(int timeoutMs, QObject *parent)
     : QObject(parent)
     , m_timeoutMs(timeoutMs)
+    , m_process(this)
+    , m_timeoutTimer(this)
 {
     m_process.setProcessChannelMode(QProcess::SeparateChannels);
 
@@ -20,7 +22,8 @@ ScriptWorker::ScriptWorker(int timeoutMs, QObject *parent)
 }
 
 void ScriptWorker::runScript(const QString &filePath,
-                             const QString &workingDirectory)
+                             const QString &workingDirectory,
+                             const QStringList &arguments)
 {
     if (m_running) {
         // Один запуск за раз: завершить предыдущий.
@@ -43,8 +46,10 @@ void ScriptWorker::runScript(const QString &filePath,
         m_process.setWorkingDirectory(workingDirectory);
 
     m_running = true;
-    CommandRunner::start(m_process, QStringLiteral("bash"),
-                         QStringList() << filePath);
+    QStringList bashArgs;
+    bashArgs << filePath;
+    bashArgs.append(arguments);
+    CommandRunner::start(m_process, QStringLiteral("bash"), bashArgs);
 
     if (!m_process.waitForStarted(10000)) {
         m_running = false;

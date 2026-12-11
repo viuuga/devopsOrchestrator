@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import "../CommonElements"
 import "../Services"
 import "../../Constants"
@@ -164,8 +165,9 @@ Item {
             bottomMargin: SizeConsts.pageMargin
         }
         clip: true
-        contentWidth: width
+        contentWidth: width - 12
         contentHeight: contentColumn.height
+        ScrollBar.vertical: AppScrollBar {}
 
         Column {
             id: contentColumn
@@ -210,6 +212,7 @@ Item {
                                 clip: true
                                 spacing: 8
                                 model: containerService.allScripts
+                                ScrollBar.vertical: AppScrollBar {}
 
                                 delegate: Rectangle {
                                     id: scriptCard
@@ -223,10 +226,10 @@ Item {
                                     height: 96
                                     radius: 8
 
-                                    color: selected ? Qt.lighter(Colors.panelColor, 1.25)
+                                    color: selected ? Colors.itemSelectedColor
                                          : (scriptCardArea.containsMouse
-                                            ? Qt.lighter(Colors.panelColor, 1.12)
-                                            : Colors.panelColor)
+                                            ? Colors.panelHoverColor
+                                            : Colors.inputColor)
                                     border.width: 1
                                     border.color: selected ? Colors.accentColor
                                                            : Colors.panelBorderColor
@@ -513,8 +516,9 @@ Item {
                     anchors.fill: parent
                     anchors.margins: 8
                     clip: true
-                    contentWidth: width
+                    contentWidth: width - 12
                     contentHeight: logText.height
+                    ScrollBar.vertical: AppScrollBar {}
 
                     Text {
                         id: logText

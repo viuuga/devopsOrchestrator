@@ -34,11 +34,11 @@ Rectangle {
     readonly property int scriptsRowHeight: 46
 
     radius: 8
-    color: hoverArea.containsMouse ? Qt.lighter(Colors.panelColor, 1.12)
-                                   : Colors.chipColor
+    color: hoverArea.containsMouse ? Colors.panelHoverColor
+                                   : Colors.panelColor
     border.width: 1
     border.color: hoverArea.containsMouse ? Colors.accentColor
-                                          : Colors.dividerColor
+                                          : Colors.panelBorderColor
 
     Behavior on color {
         ColorAnimation { duration: 130 }
@@ -242,8 +242,8 @@ Rectangle {
                 property bool attached:
                     containerDelegate.isAttached(scriptGroupCard.modelData.id)
 
-                color: scriptGroupCard.attached ? Qt.lighter(Colors.panelColor, 1.25)
-                                : Colors.panelColor
+                color: scriptGroupCard.attached ? Colors.itemSelectedColor
+                                : Colors.inputColor
                 border.width: 1
                 border.color: scriptGroupCard.attached ? Colors.accentColor
                                        : Colors.panelBorderColor

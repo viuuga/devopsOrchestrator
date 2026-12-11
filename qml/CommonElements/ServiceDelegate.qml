@@ -29,10 +29,10 @@ Rectangle {
 
     color: {
         if (isSelected)
-            return Qt.lighter(Colors.panelColor, 1.22)
+            return Colors.itemSelectedColor
         if (hoverArea.containsMouse)
-            return Qt.lighter(Colors.panelColor, 1.14)
-        return Colors.chipColor
+            return Colors.panelHoverColor
+        return Colors.panelColor
     }
 
     border.width: 1
@@ -40,8 +40,8 @@ Rectangle {
         if (isSelected)
             return Colors.accentColor
         if (hoverArea.containsMouse)
-            return Colors.panelBorderColor
-        return Colors.dividerColor
+            return Colors.accentColor
+        return Colors.panelBorderColor
     }
 
     Behavior on color {

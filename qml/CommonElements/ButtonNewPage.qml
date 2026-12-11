@@ -15,7 +15,7 @@ Rectangle {
     implicitHeight: 34
     radius: 8
 
-    color: mouseArea.containsMouse ? Qt.lighter(Colors.buttonColor, 1.14)
+    color: mouseArea.containsMouse ? Colors.panelHoverColor
                                    : Colors.buttonColor
     border.width: 1
     border.color: mouseArea.containsMouse ? Colors.accentColor

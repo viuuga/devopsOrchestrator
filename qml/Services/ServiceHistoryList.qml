@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
+import "../CommonElements"
 import "../../Constants"
 
 // Список переходов статуса выбранной службы.
@@ -16,6 +18,7 @@ Item {
         clip: true
         model: historyList.history
         spacing: 6
+        ScrollBar.vertical: AppScrollBar {}
 
         delegate: Rectangle {
             id: historyEntry
@@ -31,8 +34,8 @@ Item {
             width: listView.width
             height: 54
             radius: 8
-            color: historyArea.containsMouse ? Qt.lighter(Colors.chipColor, 1.12)
-                                             : Colors.chipColor
+            color: historyArea.containsMouse ? Colors.panelHoverColor
+                                             : Colors.inputColor
             border.width: 1
             border.color: historyArea.containsMouse ? Colors.panelBorderColor
                                                     : Colors.dividerColor

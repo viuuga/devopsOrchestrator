@@ -3,13 +3,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../Constants"
 
-// Стартовая страница приложения: выбор раздела.
-//
-// Три вкладки делят экран на три равные вертикальные части.
-// При наведении карточка плавно подсвечивается без изменения ширины,
-// чтобы текст и вёрстка не смещались.
-Item {
+// Стартовая страница приложения в стиле Stitch (Dark & Light):
+// три равноширинные карточки с отступами и плавной подсветкой при наведении.
+Rectangle {
     id: homePage
+
+    color: Colors.rootWindowColor
 
     signal openServices()
     signal openScripts()
@@ -26,39 +25,41 @@ Item {
             homePage.openContainers()
     }
 
+    Behavior on color {
+        ColorAnimation { duration: 150 }
+    }
+
     Row {
         id: sections
 
-        anchors.fill: parent
+        anchors {
+            fill: parent
+            margins: SizeConsts.pageMargin
+        }
+        spacing: 16
 
         Repeater {
             model: [
                 {
                     "title": "Службы Linux",
-                    "subtitle": "systemd: запуск, остановка, перезапуск, "
-                               + "состояние и история статусов",
+                    "subtitle": "systemd: запуск, остановка, перезапуск, состояние и история статусов",
                     "details": "systemctl · PostgreSQL · история переходов",
                     "badge": "С",
-                    "page": "services",
-                    "tint": "#141A2A"
+                    "page": "services"
                 },
                 {
                     "title": "Bash-скрипты",
-                    "subtitle": "Группы с каталогом запуска, создание "
-                               + "скриптов и их выполнение",
+                    "subtitle": "Группы с каталогом запуска, создание скриптов и их выполнение",
                     "details": "группы · скрипты · запуск с логами",
                     "badge": "Б",
-                    "page": "scripts",
-                    "tint": "#16172C"
+                    "page": "scripts"
                 },
                 {
                     "title": "Контейнеры",
-                    "subtitle": "Docker и Podman: запущенные и "
-                               + "остановленные контейнеры, управление",
+                    "subtitle": "Docker и Podman: запущенные и остановленные контейнеры, управление",
                     "details": "docker · podman · образы · привязка скриптов",
                     "badge": "К",
-                    "page": "containers",
-                    "tint": "#171A30"
+                    "page": "containers"
                 }
             ]
 
@@ -69,28 +70,26 @@ Item {
                 required property int index
 
                 readonly property bool hovered: homePage.hoveredIndex === panel.index
-                readonly property color baseTint: panel.modelData.tint
 
-                width: homePage.width / 3.0
-                height: homePage.height
+                width: (sections.width - sections.spacing * 2) / 3.0
+                height: sections.height
+                radius: SizeConsts.panelRadius
                 clip: true
 
-                color: panel.hovered ? Qt.lighter(panel.baseTint, 1.15)
-                                     : panel.baseTint
+                color: panel.hovered ? Colors.panelHoverColor : Colors.panelColor
 
                 border.width: 1
-                border.color: panel.hovered ? Colors.accentColor
-                                            : Colors.panelBorderColor
+                border.color: panel.hovered ? Colors.accentColor : Colors.panelBorderColor
 
                 Behavior on color {
-                    ColorAnimation { duration: 220 }
+                    ColorAnimation { duration: 140 }
                 }
 
                 Behavior on border.color {
-                    ColorAnimation { duration: 220 }
+                    ColorAnimation { duration: 140 }
                 }
 
-                // Тонкий акцентный штрих по верхнему краю наведённой части.
+                // Верхний акцентный штрих при наведении.
                 Rectangle {
                     anchors {
                         top: parent.top
@@ -98,12 +97,12 @@ Item {
                         right: parent.right
                     }
 
-                    height: 3
+                    height: 4
                     color: Colors.accentColor
-                    opacity: panel.hovered ? 1 : 0.25
+                    opacity: panel.hovered ? 1.0 : 0.0
 
                     Behavior on opacity {
-                        NumberAnimation { duration: 220 }
+                        NumberAnimation { duration: 140 }
                     }
                 }
 
@@ -120,98 +119,106 @@ Item {
                     onClicked: homePage.openSection(panel.modelData.page)
                 }
 
+                // Верхняя часть карточки: бейдж + заголовок + описание.
                 Column {
-                    id: content
-
                     anchors {
+                        top: parent.top
                         left: parent.left
                         right: parent.right
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: 32
-                        rightMargin: 32
+                        margins: 28
                     }
 
-                    spacing: 14
+                    spacing: 20
 
                     Rectangle {
                         id: badge
 
-                        width: 52
-                        height: 52
-                        radius: 14
+                        width: 48
+                        height: 48
+                        radius: 10
 
-                        color: panel.hovered ? Colors.accentColor
-                                              : Colors.chipColor
+                        color: panel.hovered ? Colors.accentColor : Colors.chipColor
                         border.width: 1
-                        border.color: panel.hovered ? Colors.accentColor
-                                                    : Colors.panelBorderColor
+                        border.color: panel.hovered ? Colors.accentColor : Colors.panelBorderColor
 
                         Behavior on color {
-                            ColorAnimation { duration: 220 }
+                            ColorAnimation { duration: 140 }
                         }
 
                         Text {
                             anchors.centerIn: parent
                             text: panel.modelData.badge
-                            color: panel.hovered ? Colors.buttonTextColor
-                                                 : Colors.accentColor
-                            font.pixelSize: 20
+                            color: panel.hovered ? Colors.buttonTextColor : Colors.chipTextColor
+                            font.pixelSize: 18
                             font.bold: true
                         }
                     }
 
-                    Text {
+                    Column {
                         width: parent.width
-                        text: panel.modelData.title
-                        color: Colors.primaryTextColor
-                        font.pixelSize: 24
-                        font.bold: true
-                        wrapMode: Text.Wrap
-                    }
+                        spacing: 10
 
-                    Text {
-                        width: parent.width
-                        text: panel.modelData.subtitle
-                        color: Colors.secondaryTextColor
-                        font.pixelSize: 12
-                        lineHeight: 1.25
-                        wrapMode: Text.Wrap
-                    }
-
-                    Text {
-                        width: parent.width
-                        text: panel.modelData.details
-                        color: Colors.inactiveColor
-                        font.pixelSize: 10
-                        wrapMode: Text.Wrap
-                        opacity: panel.hovered ? 1 : 0.75
-
-                        Behavior on opacity {
-                            NumberAnimation { duration: 220 }
+                        Text {
+                            width: parent.width
+                            text: panel.modelData.title
+                            color: Colors.primaryTextColor
+                            font.pixelSize: 28
+                            font.bold: true
+                            wrapMode: Text.Wrap
                         }
-                    }
 
-                    Text {
-                        text: "Открыть →"
-                        color: Colors.accentColor
-                        font.pixelSize: 12
-                        font.bold: true
+                        Text {
+                            width: parent.width
+                            text: panel.modelData.subtitle
+                            color: Colors.secondaryTextColor
+                            font.pixelSize: 14
+                            lineHeight: 1.35
+                            wrapMode: Text.Wrap
+                        }
+
+                        Text {
+                            width: parent.width
+                            text: panel.modelData.details
+                            color: Colors.inactiveColor
+                            font.pixelSize: 12
+                            font.family: "monospace"
+                            wrapMode: Text.Wrap
+                        }
                     }
                 }
 
-                // Подпись приложения в первой части сверху.
-                Text {
+                // Футер карточки с разделителем.
+                Item {
                     anchors {
-                        top: parent.top
                         left: parent.left
-                        margins: 24
+                        right: parent.right
+                        bottom: parent.bottom
+                        leftMargin: 28
+                        rightMargin: 28
+                        bottomMargin: 24
+                    }
+                    height: 40
+
+                    Rectangle {
+                        anchors {
+                            top: parent.top
+                            left: parent.left
+                            right: parent.right
+                        }
+                        height: 1
+                        color: Colors.dividerColor
                     }
 
-                    visible: panel.index === 0
-                    text: StringConsts.title
-                    color: Colors.secondaryTextColor
-                    font.pixelSize: 11
-                    font.bold: true
+                    Text {
+                        anchors {
+                            left: parent.left
+                            bottom: parent.bottom
+                        }
+                        text: "Открыть →"
+                        color: Colors.accentColor
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
                 }
             }
         }

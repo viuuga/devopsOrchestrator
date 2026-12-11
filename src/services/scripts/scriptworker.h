@@ -23,7 +23,8 @@ public:
 
     // Асинхронно: завершается сигналом finished().
     Q_INVOKABLE void runScript(const QString &filePath,
-                               const QString &workingDirectory);
+                               const QString &workingDirectory,
+                               const QStringList &arguments = {});
 
     // Остановить текущий запуск (kill), если он идёт.
     Q_INVOKABLE void stopScript();

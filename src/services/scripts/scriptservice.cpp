@@ -1,10 +1,12 @@
 #include "services/scripts/scriptservice.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QMetaObject>
 #include <QFile>
 #include <QHash>
+#include <QProcess>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -267,7 +269,7 @@ bool ScriptService::createScript(int groupId, const QString &name,
     return true;
 }
 
-void ScriptService::runScript(int scriptId)
+void ScriptService::runScript(int scriptId, const QString &arguments)
 {
     if (!CommandRunner::credentialsReady()) {
         setLastError(tr("Требуется пароль sudo."));
@@ -283,11 +285,37 @@ void ScriptService::runScript(int scriptId)
         return;
     }
 
+    m_activeScriptFilePath = it->filePath;
+    m_scriptOutputs[m_activeScriptFilePath].clear();
     m_scriptOutput.clear();
     emit scriptOutputChanged();
 
+    const QStringList parsedArgs = arguments.trimmed().isEmpty()
+                                       ? QStringList()
+                                       : QProcess::splitCommand(arguments);
+
     setBusy(true);
-    emit runScriptRequested(it->filePath, workingDirectoryFor(*it));
+    emit runScriptRequested(it->filePath, workingDirectoryFor(*it), parsedArgs);
+}
+
+void ScriptService::setActiveScript(int scriptId)
+{
+    QString filePath;
+    for (const ScriptInfo &script : m_scriptList) {
+        if (script.id == scriptId) {
+            filePath = script.filePath;
+            break;
+        }
+    }
+
+    m_activeScriptFilePath = filePath;
+    const QString storedOutput = filePath.isEmpty()
+                                     ? QString()
+                                     : m_scriptOutputs.value(filePath);
+    if (m_scriptOutput != storedOutput) {
+        m_scriptOutput = storedOutput;
+        emit scriptOutputChanged();
+    }
 }
 
 void ScriptService::stopScript()
@@ -382,10 +410,38 @@ bool ScriptService::saveScriptBody(int scriptId, const QString &body)
 
 void ScriptService::clearScriptOutput()
 {
+    if (!m_activeScriptFilePath.isEmpty())
+        m_scriptOutputs.remove(m_activeScriptFilePath);
+
     if (m_scriptOutput.isEmpty())
         return;
     m_scriptOutput.clear();
     emit scriptOutputChanged();
+}
+
+QVariantList ScriptService::scriptLogs(int scriptId)
+{
+    if (scriptId <= 0 || !ensureConnected())
+        return {};
+
+    QVariantList rows = m_db.loadScriptLogs(scriptId);
+    for (QVariant &item : rows) {
+        QVariantMap map = item.toMap();
+        const QDateTime dt = map.value(QStringLiteral("loggedAt")).toDateTime();
+        map.insert(QStringLiteral("timeText"),
+                   dt.isValid()
+                       ? dt.toString(QStringLiteral("dd.MM.yyyy HH:mm:ss"))
+                       : QString());
+        item = map;
+    }
+    return rows;
+}
+
+QString ScriptService::readLogFile(const QString &logPath) const
+{
+    if (logPath.trimmed().isEmpty())
+        return QString();
+    return m_fileStore.read(logPath);
 }
 
 bool ScriptService::removeScript(int scriptId)
@@ -434,9 +490,11 @@ void ScriptService::onScriptRunFinished(const QString &filePath, int exitCode,
 {
     setBusy(false);
 
+    int scriptId = 0;
     QString name = filePath;
     for (const ScriptInfo &script : m_scriptList) {
         if (script.filePath == filePath) {
+            scriptId = script.id;
             name = script.name;
             break;
         }
@@ -444,7 +502,7 @@ void ScriptService::onScriptRunFinished(const QString &filePath, int exitCode,
 
     // Лог уже наполняется в реальном времени через onScriptOutputReceived.
     // Здесь добираем только дополнительную ошибку (таймаут/остановка/запуск).
-    QString report = m_scriptOutput;
+    QString report = m_scriptOutputs.value(filePath);
 
     // Если реального потока не было (например, нет пароля sudo), добавить output.
     if (!output.isEmpty() && !report.contains(output)) {
@@ -459,26 +517,54 @@ void ScriptService::onScriptRunFinished(const QString &filePath, int exitCode,
         report += error;
     }
 
-    if (report != m_scriptOutput) {
+    m_scriptOutputs[filePath] = report;
+
+    if (filePath == m_activeScriptFilePath && report != m_scriptOutput) {
         m_scriptOutput = report;
         emit scriptOutputChanged();
     }
 
-    emit scriptFinished(name, exitCode, m_scriptOutput, exitCode == 0);
+    // Сохраняем лог запуска в файл и фиксируем в таблице logs.
+    if (scriptId > 0) {
+        const QString logsDir = m_scriptDir + QStringLiteral("/logs");
+        if (QDir().mkpath(logsDir)) {
+            const QString stamp = QDateTime::currentDateTime().toString(
+                QStringLiteral("yyyyMMdd_HHmmss_zzz"));
+            const QString logPath = QStringLiteral("%1/script_%2_%3.log")
+                                        .arg(logsDir)
+                                        .arg(scriptId)
+                                        .arg(stamp);
+            QString fileContent = QStringLiteral("[exit code: %1]\n").arg(exitCode);
+            if (!report.isEmpty())
+                fileContent += report;
+
+            QFile logFile(logPath);
+            if (logFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
+                logFile.write(fileContent.toUtf8());
+                logFile.close();
+                if (ensureConnected() && m_db.saveScriptLog(scriptId, logPath))
+                    emit scriptLogsChanged(scriptId);
+            }
+        }
+    }
+
+    emit scriptFinished(name, exitCode, report, exitCode == 0);
 }
 
 void ScriptService::onScriptOutputReceived(const QString &filePath,
                                            const QString &stream,
                                            const QString &chunk)
 {
-    Q_UNUSED(filePath)
     if (chunk.isEmpty())
         return;
 
     // stdout/stderr объединяем в один лог; порядок сохраняется по поступлению.
-    m_scriptOutput += chunk;
-    emit scriptOutputChanged();
-    emit scriptLogReceived(stream, chunk);
+    m_scriptOutputs[filePath] += chunk;
+    if (filePath == m_activeScriptFilePath) {
+        m_scriptOutput += chunk;
+        emit scriptOutputChanged();
+        emit scriptLogReceived(stream, chunk);
+    }
 }
 
 bool ScriptService::ensureConnected()
