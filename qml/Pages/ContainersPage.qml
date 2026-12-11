@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import "../CommonElements"
 import "../Containers"
 import "../Services"
@@ -120,6 +121,13 @@ Item {
 
             ActionButton {
                 height: 34
+                text: "Создать контейнер"
+                primary: true
+                onClicked: createContainerDialog.open()
+            }
+
+            ActionButton {
+                height: 34
                 text: containerService.busy ? "Опрос..." : "Обновить"
                 enabled: !containerService.busy
                 onClicked: containerService.refresh()
@@ -184,7 +192,9 @@ Item {
             }
 
             clip: true
+            spacing: 8
             model: containerService.containers
+            ScrollBar.vertical: AppScrollBar {}
 
             delegate: ContainerDelegate {
                 width: ListView.view.width
@@ -250,6 +260,8 @@ Item {
             containersPage.showNotification(message, !success)
             if (success)
                 createContainerDialog.close()
+            else
+                createContainerDialog.showError(message)
         }
 
         function onImagePulled(success, message) {

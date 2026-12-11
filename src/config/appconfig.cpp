@@ -4,17 +4,6 @@
 
 namespace {
 
-bool environmentFlag(const char *name, bool fallback)
-{
-    const QString value = QString::fromLocal8Bit(qgetenv(name)).trimmed().toLower();
-    if (value.isEmpty())
-        return fallback;
-    return value != QLatin1String("0")
-           && value != QLatin1String("false")
-           && value != QLatin1String("no")
-           && value != QLatin1String("off");
-}
-
 int environmentInt(const char *name, int fallback)
 {
     bool ok = false;
@@ -41,7 +30,6 @@ AppConfig loadAppConfig()
     config.database.password = environmentString("DEVOPS_DB_PASSWORD", QString());
     config.database.connectTimeoutMs =
         environmentInt("DEVOPS_DB_CONNECT_TIMEOUT", config.database.connectTimeoutMs);
-    config.database.autoMigrate = environmentFlag("DEVOPS_DB_AUTO_MIGRATE", true);
     config.database.retryIntervalMs =
         environmentInt("DEVOPS_DB_RETRY_INTERVAL_SECONDS", 30) * 1000;
 

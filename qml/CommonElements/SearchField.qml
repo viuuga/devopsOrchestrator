@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import "../../Constants"
 
@@ -15,6 +17,10 @@ Rectangle {
     radius: 8
     border.width: 1
     border.color: input.activeFocus ? Colors.accentColor : Colors.panelBorderColor
+
+    Behavior on border.color {
+        ColorAnimation { duration: 140 }
+    }
 
     TextInput {
         id: input

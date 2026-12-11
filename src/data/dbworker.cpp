@@ -5,10 +5,10 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QStringList>
 #include <QTime>
 #include <QVariantMap>
 
-#include "data/databasemigrator.h"
 #include "data/databasesession.h"
 #include "data/databasetransaction.h"
 
@@ -88,7 +88,6 @@ bool dbWorker::open(const QString &host, int port, const QString &databaseName,
 
 void dbWorker::close()
 {
-    m_schemaPrepared = false;
     if (m_session) {
         m_session->close();
         m_session.reset();
@@ -142,7 +141,7 @@ void dbWorker::setWarning(const QString &warning)
     m_warning = warning;
 }
 
-QVector<ServiceState> dbWorker::loadDaemons()
+QVector<ServiceState> dbWorker::loadServices()
 {
     QVector<ServiceState> services;
     m_error.clear();
@@ -153,25 +152,10 @@ QVector<ServiceState> dbWorker::loadDaemons()
     }
 
     QSqlQuery query(m_session->database());
-    const bool extended = query.exec(QStringLiteral(
-        "SELECT System_name, Name, Status, Load_state, Unit_file_state, Main_pid "
-        "FROM DAEMON WHERE System_name IS NOT NULL ORDER BY System_name"));
-
-    if (!extended) {
-        // Совместимость со схемой без дополнительных полей.
-        QSqlQuery base(m_session->database());
-        if (!base.exec(QStringLiteral(
-                "SELECT System_name, Name, Status FROM DAEMON "
-                "WHERE System_name IS NOT NULL ORDER BY System_name"))) {
-            m_error = base.lastError().text();
-            return services;
-        }
-        while (base.next()) {
-            services.append(serviceFromDatabase(base.value(0).toString(),
-                                                base.value(1).toString(),
-                                                base.value(2).toString(),
-                                                QString(), QString(), 0));
-        }
+    if (!query.exec(QStringLiteral(
+            "SELECT system_name, name, status, load_state, unit_file_state, main_pid "
+            "FROM service WHERE system_name IS NOT NULL ORDER BY system_name"))) {
+        m_error = query.lastError().text();
         return services;
     }
 
@@ -186,11 +170,14 @@ QVector<ServiceState> dbWorker::loadDaemons()
     return services;
 }
 
+
 bool dbWorker::loadPreviousStatuses(QHash<QString, QString> &previous)
 {
     QSqlQuery query(m_session->database());
     if (!query.exec(QStringLiteral(
-            "SELECT System_name, Status FROM DAEMON WHERE System_name IS NOT NULL"))) {
+            "SELECT system_name, status "
+            "FROM service "
+            "WHERE system_name IS NOT NULL"))) {
         m_error = query.lastError().text();
         return false;
     }
@@ -198,6 +185,7 @@ bool dbWorker::loadPreviousStatuses(QHash<QString, QString> &previous)
         previous.insert(query.value(0).toString(), query.value(1).toString());
     return true;
 }
+
 
 bool dbWorker::syncServices(const QVector<ServiceState> &services)
 {
@@ -230,28 +218,29 @@ bool dbWorker::syncServices(const QVector<ServiceState> &services)
 
     QSqlQuery update(db);
     update.prepare(QStringLiteral(
-        "UPDATE DAEMON SET Name = :name, Status = :status, "
-        "Load_state = :load_state, Unit_file_state = :unit_file_state, "
-        "Main_pid = :main_pid, Updated_at = CURRENT_TIMESTAMP "
-        "WHERE System_name = :system_name"));
+        "UPDATE service "
+        "SET name = :name, status = :status, "
+        "load_state = :load_state, unit_file_state = :unit_file_state, "
+        "main_pid = :main_pid, updated_at = CURRENT_TIMESTAMP "
+        "WHERE system_name = :system_name"));
 
     QSqlQuery insert(db);
     insert.prepare(QStringLiteral(
-        "INSERT INTO DAEMON "
-        "(System_name, Name, Status, Load_state, Unit_file_state, Main_pid, Updated_at) "
+        "INSERT INTO service "
+        "(system_name, name, status, load_state, unit_file_state, main_pid, updated_at) "
         "VALUES (:system_name, :name, :status, :load_state, :unit_file_state, "
         "        :main_pid, CURRENT_TIMESTAMP)"));
 
     QSqlQuery idQuery(db);
     idQuery.prepare(QStringLiteral(
-        "SELECT DEMON_ID FROM DAEMON WHERE System_name = :system_name "
-        "ORDER BY DEMON_ID LIMIT 1"));
+        "SELECT id FROM service WHERE system_name = :system_name "
+        "ORDER BY id LIMIT 1"));
 
     QSqlQuery change(db);
     change.prepare(QStringLiteral(
-        "INSERT INTO DAEMON_STATUS_CHANGE "
-        "(New_status, Previos_status, Time_change, DEMON_DEMON_ID) "
-        "VALUES (:new_status, :previous_status, CURRENT_TIMESTAMP, :demon_id)"));
+        "INSERT INTO service_status_change "
+        "(new_status, previous_status, changed_at, service_id) "
+        "VALUES (:new_status, :previous_status, CURRENT_TIMESTAMP, :service_id)"));
 
     for (const ServiceState &service : services) {
         const QString systemName = shortened(service.unitName, maximumNameLength);
@@ -302,17 +291,17 @@ bool dbWorker::syncServices(const QVector<ServiceState> &services)
             return fail(idQuery);
 
         if (!idQuery.next()) {
-            m_error = QStringLiteral("Служба %1 отсутствует в таблице DAEMON.")
+            m_error = QStringLiteral("Служба %1 отсутствует в таблице service.")
                           .arg(systemName);
             transaction.rollback();
             return false;
         }
 
-        const QVariant demonId = idQuery.value(0);
+        const QVariant serviceId = idQuery.value(0);
 
         change.bindValue(QStringLiteral(":new_status"), status);
         change.bindValue(QStringLiteral(":previous_status"), previousStatus);
-        change.bindValue(QStringLiteral(":demon_id"), demonId);
+        change.bindValue(QStringLiteral(":service_id"), serviceId);
 
         if (!change.exec())
             return fail(change);
@@ -325,6 +314,7 @@ bool dbWorker::syncServices(const QVector<ServiceState> &services)
     }
     return true;
 }
+
 
 QVariantList dbWorker::loadHistory(const QString &unitName, int limit)
 {
@@ -342,11 +332,11 @@ QVariantList dbWorker::loadHistory(const QString &unitName, int limit)
 
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
-        "SELECT c.Previos_status, c.New_status, c.Time_change "
-        "FROM DAEMON_STATUS_CHANGE c "
-        "JOIN DAEMON d ON d.DEMON_ID = c.DEMON_DEMON_ID "
-        "WHERE d.System_name = :system_name "
-        "ORDER BY c.Time_change DESC, c.ID DESC LIMIT :limit"));
+        "SELECT c.previous_status, c.new_status, c.changed_at "
+        "FROM service_status_change c "
+        "JOIN service d ON d.id = c.service_id "
+        "WHERE d.system_name = :system_name "
+        "ORDER BY c.changed_at DESC, c.id DESC LIMIT :limit"));
     query.bindValue(QStringLiteral(":system_name"),
                     shortened(unitName, maximumUnitNameLength));
     query.bindValue(QStringLiteral(":limit"), limit);
@@ -373,6 +363,7 @@ QVariantList dbWorker::loadHistory(const QString &unitName, int limit)
     return result;
 }
 
+
 QVector<ScriptGroup> dbWorker::loadScriptGroups()
 {
     QVector<ScriptGroup> list;
@@ -383,8 +374,8 @@ QVector<ScriptGroup> dbWorker::loadScriptGroups()
 
     QSqlQuery query(m_session->database());
     if (!query.exec(QStringLiteral(
-            "SELECT GROUP_ID, Name, Work_directory, Description "
-            "FROM SCRIPT_GROUP ORDER BY Name"))) {
+            "SELECT id, name, work_directory, description "
+            "FROM script_group ORDER BY name"))) {
         m_error = query.lastError().text();
         return list;
     }
@@ -400,6 +391,7 @@ QVector<ScriptGroup> dbWorker::loadScriptGroups()
     return list;
 }
 
+
 QVector<ScriptInfo> dbWorker::loadScripts(int groupId)
 {
     QVector<ScriptInfo> list;
@@ -411,8 +403,8 @@ QVector<ScriptInfo> dbWorker::loadScripts(int groupId)
     // groupId <= 0 — все скрипты без фильтра по группе.
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
-        "SELECT BASH_SCRIPT_ID, GROUP_ID, File_path, name, Description "
-        "FROM BASH_SCRIPT WHERE GROUP_ID = :group_id OR :group_id <= 0 "
+        "SELECT id, group_id, file_path, name, description "
+        "FROM bash_script WHERE group_id = :group_id OR :group_id <= 0 "
         "ORDER BY name"));
     query.bindValue(QStringLiteral(":group_id"), groupId);
 
@@ -433,6 +425,7 @@ QVector<ScriptInfo> dbWorker::loadScripts(int groupId)
     return list;
 }
 
+
 int dbWorker::createGroup(const QString &name, const QString &workDirectory,
                           const QString &description)
 {
@@ -445,9 +438,9 @@ int dbWorker::createGroup(const QString &name, const QString &workDirectory,
 
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
-        "INSERT INTO SCRIPT_GROUP (Name, Work_directory, Description) "
+        "INSERT INTO script_group (name, work_directory, description) "
         "VALUES (:name, :work_directory, :description) "
-        "RETURNING GROUP_ID"));
+        "RETURNING id"));
     query.bindValue(QStringLiteral(":name"), shortened(name, maximumNameLength));
     query.bindValue(QStringLiteral(":work_directory"),
                     shortened(workDirectory, maximumWorkDirectoryLength));
@@ -466,6 +459,7 @@ int dbWorker::createGroup(const QString &name, const QString &workDirectory,
     return query.value(0).toInt();
 }
 
+
 int dbWorker::createScript(int groupId, const QString &name,
                            const QString &filePath,
                            const QString &description)
@@ -479,9 +473,9 @@ int dbWorker::createScript(int groupId, const QString &name,
 
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
-        "INSERT INTO BASH_SCRIPT (GROUP_ID, File_path, name, Description) "
+        "INSERT INTO bash_script (group_id, file_path, name, description) "
         "VALUES (:group_id, :file_path, :name, :description) "
-        "RETURNING BASH_SCRIPT_ID"));
+        "RETURNING id"));
     if (groupId > 0)
         query.bindValue(QStringLiteral(":group_id"), groupId);
     else
@@ -503,6 +497,7 @@ int dbWorker::createScript(int groupId, const QString &name,
     return query.value(0).toInt();
 }
 
+
 bool dbWorker::removeScript(int scriptId)
 {
     m_error.clear();
@@ -513,7 +508,7 @@ bool dbWorker::removeScript(int scriptId)
     }
 
     QSqlQuery query(m_session->database());
-    query.prepare(QStringLiteral("DELETE FROM BASH_SCRIPT WHERE BASH_SCRIPT_ID = :id"));
+    query.prepare(QStringLiteral("DELETE FROM bash_script WHERE id = :id"));
     query.bindValue(QStringLiteral(":id"), scriptId);
 
     if (!query.exec()) {
@@ -522,6 +517,7 @@ bool dbWorker::removeScript(int scriptId)
     }
     return true;
 }
+
 
 bool dbWorker::removeGroup(int groupId)
 {
@@ -541,7 +537,7 @@ bool dbWorker::removeGroup(int groupId)
     }
 
     QSqlQuery scripts(db);
-    scripts.prepare(QStringLiteral("DELETE FROM BASH_SCRIPT WHERE GROUP_ID = :group_id"));
+    scripts.prepare(QStringLiteral("DELETE FROM bash_script WHERE group_id = :group_id"));
     scripts.bindValue(QStringLiteral(":group_id"), groupId);
     if (!scripts.exec()) {
         m_error = scripts.lastError().text();
@@ -550,7 +546,7 @@ bool dbWorker::removeGroup(int groupId)
     }
 
     QSqlQuery group(db);
-    group.prepare(QStringLiteral("DELETE FROM SCRIPT_GROUP WHERE GROUP_ID = :group_id"));
+    group.prepare(QStringLiteral("DELETE FROM script_group WHERE id = :group_id"));
     group.bindValue(QStringLiteral(":group_id"), groupId);
     if (!group.exec()) {
         m_error = group.lastError().text();
@@ -566,6 +562,7 @@ bool dbWorker::removeGroup(int groupId)
     return true;
 }
 
+
 QVector<ContainerInfo> dbWorker::loadContainers()
 {
     QVector<ContainerInfo> list;
@@ -576,8 +573,8 @@ QVector<ContainerInfo> dbWorker::loadContainers()
 
     QSqlQuery query(m_session->database());
     if (!query.exec(QStringLiteral(
-            "SELECT Container_id, Name, Image, Engine, State, Status "
-            "FROM CONTAINER ORDER BY Engine, Name"))) {
+            "SELECT container_id, name, image, engine, state, status "
+            "FROM container ORDER BY engine, name"))) {
         m_error = query.lastError().text();
         return list;
     }
@@ -594,6 +591,7 @@ QVector<ContainerInfo> dbWorker::loadContainers()
     }
     return list;
 }
+
 
 bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
 {
@@ -612,18 +610,18 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
         return false;
     }
 
-    // UPSERT по Container_id: не стираем привязки к скриптам/группам при опросе.
+    // UPSERT по container_id: не стираем привязки к скриптам/группам при опросе.
     QSqlQuery insert(db);
     if (!insert.prepare(QStringLiteral(
-            "INSERT INTO CONTAINER "
-            "(Container_id, Name, Image, Engine, State, Status) "
+            "INSERT INTO container "
+            "(container_id, name, image, engine, state, status) "
             "VALUES (:container_id, :name, :image, :engine, :state, :status) "
-            "ON CONFLICT (Container_id) DO UPDATE SET "
-            "Name = EXCLUDED.Name, "
-            "Image = EXCLUDED.Image, "
-            "Engine = EXCLUDED.Engine, "
-            "State = EXCLUDED.State, "
-            "Status = EXCLUDED.Status"))) {
+            "ON CONFLICT (container_id) DO UPDATE SET "
+            "name = EXCLUDED.name, "
+            "image = EXCLUDED.image, "
+            "engine = EXCLUDED.engine, "
+            "state = EXCLUDED.state, "
+            "status = EXCLUDED.status"))) {
         m_error = insert.lastError().text();
         transaction.rollback();
         return false;
@@ -647,7 +645,7 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
     // Удалить контейнеры, исчезнувшие из docker/podman; привязки каскадно.
     QSqlQuery remove(db);
     if (containers.isEmpty()) {
-        if (!remove.exec(QStringLiteral("DELETE FROM CONTAINER"))) {
+        if (!remove.exec(QStringLiteral("DELETE FROM container"))) {
             m_error = remove.lastError().text();
             transaction.rollback();
             return false;
@@ -659,7 +657,7 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
             placeholders.append(QStringLiteral(":id%1").arg(i));
 
         if (!remove.prepare(QStringLiteral(
-                "DELETE FROM CONTAINER WHERE Container_id NOT IN (%1)")
+                "DELETE FROM container WHERE container_id NOT IN (%1)")
                                 .arg(placeholders.join(QStringLiteral(", "))))) {
             m_error = remove.lastError().text();
             transaction.rollback();
@@ -683,6 +681,7 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
     return true;
 }
 
+
 bool dbWorker::attachScriptGroup(const QString &containerId, int groupId)
 {
     m_error.clear();
@@ -699,9 +698,9 @@ bool dbWorker::attachScriptGroup(const QString &containerId, int groupId)
 
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
-        "INSERT INTO CONTAINER_SCRIPT_GROUP (CONTAINER_Container_id, GROUP_ID) "
+        "INSERT INTO container_script_group (container_id, group_id) "
         "VALUES (:container_id, :group_id) "
-        "ON CONFLICT (CONTAINER_Container_id, GROUP_ID) DO NOTHING"));
+        "ON CONFLICT (container_id, group_id) DO NOTHING"));
     query.bindValue(QStringLiteral(":container_id"), shortened(containerId, 500));
     query.bindValue(QStringLiteral(":group_id"), groupId);
 
@@ -711,6 +710,7 @@ bool dbWorker::attachScriptGroup(const QString &containerId, int groupId)
     }
     return true;
 }
+
 
 bool dbWorker::detachScriptGroup(const QString &containerId, int groupId)
 {
@@ -723,8 +723,8 @@ bool dbWorker::detachScriptGroup(const QString &containerId, int groupId)
 
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
-        "DELETE FROM CONTAINER_SCRIPT_GROUP "
-        "WHERE CONTAINER_Container_id = :container_id AND GROUP_ID = :group_id"));
+        "DELETE FROM container_script_group "
+        "WHERE container_id = :container_id AND group_id = :group_id"));
     query.bindValue(QStringLiteral(":container_id"), containerId);
     query.bindValue(QStringLiteral(":group_id"), groupId);
 
@@ -734,6 +734,7 @@ bool dbWorker::detachScriptGroup(const QString &containerId, int groupId)
     }
     return true;
 }
+
 
 QVector<ScriptGroup> dbWorker::loadContainerScriptGroups(const QString &containerId)
 {
@@ -745,11 +746,11 @@ QVector<ScriptGroup> dbWorker::loadContainerScriptGroups(const QString &containe
 
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
-        "SELECT g.GROUP_ID, g.Name, g.Work_directory, g.Description "
-        "FROM SCRIPT_GROUP g "
-        "JOIN CONTAINER_SCRIPT_GROUP c ON c.GROUP_ID = g.GROUP_ID "
-        "WHERE c.CONTAINER_Container_id = :container_id "
-        "ORDER BY g.Name"));
+        "SELECT g.id, g.name, g.work_directory, g.description "
+        "FROM script_group g "
+        "JOIN container_script_group c ON c.group_id = g.id "
+        "WHERE c.container_id = :container_id "
+        "ORDER BY g.name"));
     query.bindValue(QStringLiteral(":container_id"), containerId);
 
     if (!query.exec()) {
@@ -768,6 +769,7 @@ QVector<ScriptGroup> dbWorker::loadContainerScriptGroups(const QString &containe
     return list;
 }
 
+
 bool dbWorker::attachScriptToContainer(const QString &containerId, int scriptId,
                                        const QString &containerScriptPath)
 {
@@ -783,11 +785,11 @@ bool dbWorker::attachScriptToContainer(const QString &containerId, int scriptId,
 
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
-        "INSERT INTO CONTAINER_SCRIPT_LINK "
-        "(CONTAINER_Container_id, BASH_SCRIPT_BASH_SCRIPT_ID, Container_script_path) "
+        "INSERT INTO container_script_link "
+        "(container_id, bash_script_id, container_script_path) "
         "VALUES (:container_id, :script_id, :container_script_path) "
-        "ON CONFLICT (CONTAINER_Container_id, BASH_SCRIPT_BASH_SCRIPT_ID) "
-        "DO UPDATE SET Container_script_path = EXCLUDED.Container_script_path"));
+        "ON CONFLICT (container_id, bash_script_id) "
+        "DO UPDATE SET container_script_path = EXCLUDED.container_script_path"));
     query.bindValue(QStringLiteral(":container_id"), shortened(containerId, 500));
     query.bindValue(QStringLiteral(":script_id"), scriptId);
     query.bindValue(QStringLiteral(":container_script_path"),
@@ -799,6 +801,7 @@ bool dbWorker::attachScriptToContainer(const QString &containerId, int scriptId,
     }
     return true;
 }
+
 
 bool dbWorker::detachScriptFromContainer(const QString &containerId, int scriptId)
 {
@@ -814,9 +817,9 @@ bool dbWorker::detachScriptFromContainer(const QString &containerId, int scriptI
 
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
-        "DELETE FROM CONTAINER_SCRIPT_LINK "
-        "WHERE CONTAINER_Container_id = :container_id "
-        "  AND BASH_SCRIPT_BASH_SCRIPT_ID = :script_id"));
+        "DELETE FROM container_script_link "
+        "WHERE container_id = :container_id "
+        "  AND bash_script_id = :script_id"));
     query.bindValue(QStringLiteral(":container_id"), containerId);
     query.bindValue(QStringLiteral(":script_id"), scriptId);
 
@@ -826,6 +829,7 @@ bool dbWorker::detachScriptFromContainer(const QString &containerId, int scriptI
     }
     return true;
 }
+
 
 bool dbWorker::setContainerScriptPath(const QString &containerId, int scriptId,
                                       const QString &containerScriptPath)
@@ -842,9 +846,10 @@ bool dbWorker::setContainerScriptPath(const QString &containerId, int scriptId,
 
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
-        "UPDATE CONTAINER_SCRIPT_LINK SET Container_script_path = :container_script_path "
-        "WHERE CONTAINER_Container_id = :container_id "
-        "  AND BASH_SCRIPT_BASH_SCRIPT_ID = :script_id"));
+        "UPDATE container_script_link "
+        "SET container_script_path = :container_script_path "
+        "WHERE container_id = :container_id "
+        "  AND bash_script_id = :script_id"));
     query.bindValue(QStringLiteral(":container_id"), containerId);
     query.bindValue(QStringLiteral(":script_id"), scriptId);
     query.bindValue(QStringLiteral(":container_script_path"),
@@ -857,6 +862,7 @@ bool dbWorker::setContainerScriptPath(const QString &containerId, int scriptId,
     return true;
 }
 
+
 QVariantList dbWorker::loadContainerScripts(const QString &containerId)
 {
     QVariantList list;
@@ -867,11 +873,11 @@ QVariantList dbWorker::loadContainerScripts(const QString &containerId)
 
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
-        "SELECT s.BASH_SCRIPT_ID, s.name, s.File_path, s.Description, s.GROUP_ID, "
-        "       l.Container_script_path "
-        "FROM CONTAINER_SCRIPT_LINK l "
-        "JOIN BASH_SCRIPT s ON s.BASH_SCRIPT_ID = l.BASH_SCRIPT_BASH_SCRIPT_ID "
-        "WHERE l.CONTAINER_Container_id = :container_id "
+        "SELECT s.id, s.name, s.file_path, s.description, s.group_id, "
+        "       l.container_script_path "
+        "FROM container_script_link l "
+        "JOIN bash_script s ON s.id = l.bash_script_id "
+        "WHERE l.container_id = :container_id "
         "ORDER BY s.name"));
     query.bindValue(QStringLiteral(":container_id"), containerId);
 
@@ -893,32 +899,114 @@ QVariantList dbWorker::loadContainerScripts(const QString &containerId)
     return list;
 }
 
-bool dbWorker::prepareSchema(bool autoMigrate)
+
+bool dbWorker::saveScriptLog(int scriptId, const QString &logPath)
 {
-    if (m_schemaPrepared)
-        return true;
+    m_error.clear();
+
+    if (scriptId <= 0 || logPath.trimmed().isEmpty()) {
+        m_error = QStringLiteral("Некорректный скрипт или путь к логу.");
+        return false;
+    }
+
+    if (!ensureOpen()) {
+        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        return false;
+    }
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "INSERT INTO logs (bash_script_id, log_path) "
+        "VALUES (:script_id, :log_path)"));
+    query.bindValue(QStringLiteral(":script_id"), scriptId);
+    query.bindValue(QStringLiteral(":log_path"), shortened(logPath.trimmed(), 1000));
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+
+QVariantList dbWorker::loadScriptLogs(int scriptId, int limit)
+{
+    QVariantList list;
+    m_error.clear();
+
+    if (scriptId <= 0)
+        return list;
+    if (limit <= 0)
+        limit = 100;
+    if (!ensureOpen())
+        return list;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "SELECT id, log_path, logged_at "
+        "FROM logs "
+        "WHERE bash_script_id = :script_id "
+        "ORDER BY logged_at DESC, id DESC "
+        "LIMIT :limit"));
+    query.bindValue(QStringLiteral(":script_id"), scriptId);
+    query.bindValue(QStringLiteral(":limit"), limit);
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return list;
+    }
+
+    while (query.next()) {
+        QVariantMap map;
+        map.insert(QStringLiteral("id"), query.value(0).toInt());
+        map.insert(QStringLiteral("logPath"), query.value(1).toString());
+
+        const QVariant timeValue = query.value(2);
+        QDateTime time = timeValue.toDateTime();
+        if (!time.isValid() && timeValue.toDate().isValid())
+            time = QDateTime(timeValue.toDate(), QTime(0, 0));
+        map.insert(QStringLiteral("loggedAt"), time.isValid() ? time.toLocalTime() : time);
+        list.append(map);
+    }
+    return list;
+}
+
+
+bool dbWorker::verifySchema()
+{
+    m_error.clear();
 
     if (!ensureOpen())
         return false;
 
-    DatabaseMigrator migrator(*m_session, autoMigrate);
-    if (!migrator.verifyTables()) {
-        setError(migrator.lastError());
-        return false;
-    }
+    const QStringList requiredTables = {
+        QStringLiteral("service"),
+        QStringLiteral("service_status_change"),
+        QStringLiteral("script_group"),
+        QStringLiteral("bash_script"),
+        QStringLiteral("container"),
+        QStringLiteral("container_script_group"),
+        QStringLiteral("container_script_link"),
+        QStringLiteral("logs")
+    };
 
-    if (autoMigrate) {
-        if (!migrator.migrate()) {
-            setError(migrator.lastError());
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "SELECT to_regclass(:table_name) IS NOT NULL"));
+
+    for (const QString &table : requiredTables) {
+        query.bindValue(QStringLiteral(":table_name"), table);
+        if (!query.exec()) {
+            m_error = query.lastError().text();
             return false;
         }
-        if (!migrator.verifyWritableSchema()) {
-            setError(migrator.lastError());
+        if (!query.next() || !query.value(0).toBool()) {
+            m_error = QStringLiteral(
+                "Таблица %1 не найдена. Пересоздайте БД из db_shema/lastddl_v2.sql.")
+                .arg(table);
             return false;
         }
     }
 
-    setWarning(migrator.warnings().join(QStringLiteral("; ")));
-    m_schemaPrepared = true;
     return true;
 }

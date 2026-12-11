@@ -1,83 +1,68 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import QtQuick.Window
 import "../../Constants"
 
 Rectangle {
     id: buttonToolbarWindow
 
-    readonly property real baseHeight: parent.height / 1.5
-
-    height: {
-        if (buttonToolbarWindowArea.pressed)
-            return baseHeight * 1.3
-        if (buttonToolbarWindowArea.containsMouse)
-            return baseHeight * 1.2
-        return baseHeight
-    }
-    width: height * 1.5
-
-    radius: height / 3
-
-    color: {
-        if (buttonToolbarWindowArea.pressed)
-
-            return Qt.darker(Colors.buttonToolbarWindowColor, 1.2)
-        if (buttonToolbarWindowArea.containsMouse)
-            return Qt.lighter(Colors.buttonToolbarWindowColor, 1.3)
-        return Colors.buttonToolbarWindowColor
-    }
-
+    // state: closeWindowAction / minimizeWindowAction / maximizeWindowAction
     state: "closeWindowAction"
 
-    states: [
-        State {
-            name: "closeWindowAction"
-            PropertyChanges {
-                target: buttonToolbarWindowArea
-                onClicked: {
-                    Window.window.close()
-                }
-            }
-        },
-        State {
-            name: "minimizeWindowAction"
-            PropertyChanges {
-                target: buttonToolbarWindowArea
-                onClicked: {
-                    Window.window.showMinimized()
-                }
-            }
-        },
-        State {
-            name: "maximizeWindowAction"
-            PropertyChanges {
-                target: buttonToolbarWindowArea
-                onClicked: {
-                    if (Window.window.visibility === Window.Maximized)
-                        Window.window.showNormal()
-                    else
-                        Window.window.showMaximized()
-                }
-            }
+    width: 28
+    height: 28
+    radius: 6
+
+    readonly property bool isClose: state === "closeWindowAction"
+
+    color: {
+        if (buttonToolbarWindowArea.containsMouse || buttonToolbarWindowArea.pressed)
+            return isClose ? Colors.dangerBgColor : Colors.panelHoverColor
+        return "transparent"
+    }
+
+    Text {
+        anchors.centerIn: parent
+        text: {
+            if (buttonToolbarWindow.state === "minimizeWindowAction")
+                return "—"
+            if (buttonToolbarWindow.state === "maximizeWindowAction")
+                return "□"
+            return "×"
         }
-    ]
+        color: {
+            if (buttonToolbarWindow.isClose && (buttonToolbarWindowArea.containsMouse || buttonToolbarWindowArea.pressed))
+                return Colors.dangerColor
+            return Colors.secondaryTextColor
+        }
+        font.pixelSize: buttonToolbarWindow.isClose ? 16 : 12
+        font.weight: Font.Medium
+    }
+
+    function trigger() {
+        if (state === "minimizeWindowAction") {
+            Window.window.showMinimized()
+        } else if (state === "maximizeWindowAction") {
+            if (Window.window.visibility === Window.Maximized)
+                Window.window.showNormal()
+            else
+                Window.window.showMaximized()
+        } else {
+            Window.window.close()
+        }
+    }
 
     MouseArea {
         id: buttonToolbarWindowArea
+
         anchors.fill: parent
         hoverEnabled: true
-    }
-
-    Behavior on height {
-        NumberAnimation {
-            duration: 150
-            easing.type: Easing.OutQuad
-        }
+        cursorShape: Qt.PointingHandCursor
+        onClicked: buttonToolbarWindow.trigger()
     }
 
     Behavior on color {
-        ColorAnimation {
-            duration: 150
-            easing.type: Easing.OutQuad
-        }
+        ColorAnimation { duration: 120 }
     }
 }

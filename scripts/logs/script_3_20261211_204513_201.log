@@ -1,0 +1,5 @@
+[exit code: 125]
+docker уже запущен
+Запуск podman...
+podman запущен
+Error: unable to start container "c6edf61775997bb492acf343bb41442005561fbbb5e0003d24e69926fbb72fdd": cannot bind tcp port :5432: address already in use

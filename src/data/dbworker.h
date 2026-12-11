@@ -9,7 +9,7 @@
 #include "data/containerinfo.h"
 #include "data/scriptgroup.h"
 #include "data/scriptinfo.h"
-#include "services/servicestate.h"
+#include "services/system/servicestate.h"
 
 class DatabaseSession;
 
@@ -43,7 +43,7 @@ public:
     QString warningString() const;
 
     // -------- Чтение --------
-    QVector<ServiceState> loadDaemons();
+    QVector<ServiceState> loadServices();
     QVariantList loadHistory(const QString &unitName, int limit);
 
     // -------- Скрипты --------
@@ -56,6 +56,10 @@ public:
                      const QString &filePath, const QString &description);
     bool removeScript(int scriptId);
     bool removeGroup(int groupId);
+
+    // -------- Логи скриптов --------
+    bool saveScriptLog(int scriptId, const QString &logPath);
+    QVariantList loadScriptLogs(int scriptId, int limit = 100);
 
     // -------- Контейнеры --------
     QVector<ContainerInfo> loadContainers();
@@ -86,7 +90,9 @@ public:
     bool syncServices(const QVector<ServiceState> &services);
 
     // -------- Схема --------
-    bool prepareSchema(bool autoMigrate);
+    // Read-only проверка обязательных таблиц. Схема создаётся отдельно
+    // из db_shema/lastddl_v2.sql; runtime-миграций нет.
+    bool verifySchema();
 
 signals:
     void dbError(const QString &error);
@@ -101,7 +107,6 @@ private:
     bool loadPreviousStatuses(QHash<QString, QString> &previous);
 
     std::unique_ptr<DatabaseSession> m_session;
-    bool m_schemaPrepared = false;
 
     QString m_error;
     QString m_warning;

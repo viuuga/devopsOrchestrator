@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import "../../Constants"
 
@@ -10,18 +12,31 @@ Rectangle {
 
     signal dismissed()
 
-    height: notificationLabel.implicitHeight + 20
-    radius: 8
+    height: notificationLabel.implicitHeight + 22
+    radius: 10
     visible: opacity > 0
     opacity: banner.text.length > 0 ? 1 : 0
-    color: banner.isError ? "#DE6B3232" : "#DE24503F"
+
+    color: banner.isError ? Colors.dangerBgColor : Colors.successBgColor
     border.width: 1
     border.color: banner.isError ? Colors.dangerColor : Colors.successColor
 
     Behavior on opacity {
-        NumberAnimation {
-            duration: 180
+        NumberAnimation { duration: 180 }
+    }
+
+    // Цветная полоса слева.
+    Rectangle {
+        anchors {
+            left: parent.left
+            top: parent.top
+            bottom: parent.bottom
+            margins: 6
         }
+
+        width: 3
+        radius: 2
+        color: banner.isError ? Colors.dangerColor : Colors.successColor
     }
 
     Text {
@@ -29,9 +44,9 @@ Rectangle {
 
         anchors {
             left: parent.left
-            leftMargin: 14
+            leftMargin: 18
             right: parent.right
-            rightMargin: 14
+            rightMargin: 30
             verticalCenter: parent.verticalCenter
         }
 
@@ -39,6 +54,19 @@ Rectangle {
         color: Colors.primaryTextColor
         font.pixelSize: 11
         wrapMode: Text.Wrap
+    }
+
+    Text {
+        anchors {
+            right: parent.right
+            rightMargin: 10
+            top: parent.top
+            topMargin: 6
+        }
+
+        text: "×"
+        color: Colors.secondaryTextColor
+        font.pixelSize: 14
     }
 
     MouseArea {

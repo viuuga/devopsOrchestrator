@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import "../CommonElements"
 import "../../Constants"
 
@@ -82,6 +83,8 @@ Rectangle {
         }
 
         clip: true
+        spacing: 8
+        ScrollBar.vertical: AppScrollBar {}
         model: serviceManager.services
 
         delegate: ServiceDelegate {

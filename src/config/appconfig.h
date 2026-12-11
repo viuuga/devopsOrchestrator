@@ -15,7 +15,6 @@ struct DatabaseConfig {
     QString user = QStringLiteral("postgres");
     QString password;
     int connectTimeoutMs = 3000;
-    bool autoMigrate = true;
     int retryIntervalMs = 30000; // миллисекунды между попытками переподключения
 };
 

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import "../../Constants"
 
@@ -22,10 +24,33 @@ Rectangle {
     signal selected(string unitName)
     signal actionRequested(string unitName, string action)
 
-    height: SizeConsts.serviceRowHeight
-    color: isSelected
-           ? Colors.itemSelectedColor
-           : (hoverArea.containsMouse ? Colors.itemHoverColor : "transparent")
+    height: SizeConsts.serviceRowHeight + 8
+    radius: 8
+
+    color: {
+        if (isSelected)
+            return Colors.itemSelectedColor
+        if (hoverArea.containsMouse)
+            return Colors.panelHoverColor
+        return Colors.panelColor
+    }
+
+    border.width: 1
+    border.color: {
+        if (isSelected)
+            return Colors.accentColor
+        if (hoverArea.containsMouse)
+            return Colors.accentColor
+        return Colors.panelBorderColor
+    }
+
+    Behavior on color {
+        ColorAnimation { duration: 130 }
+    }
+
+    Behavior on border.color {
+        ColorAnimation { duration: 130 }
+    }
 
     MouseArea {
         id: hoverArea
@@ -158,14 +183,4 @@ Rectangle {
         }
     }
 
-    Rectangle {
-        anchors {
-            left: parent.left
-            right: parent.right
-            bottom: parent.bottom
-        }
-
-        height: 1
-        color: Colors.dividerColor
-    }
 }

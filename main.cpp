@@ -4,11 +4,11 @@
 #include <QQuickWindow>
 #include <QDebug>
 
-#include "src/config/envloader.h"
-#include "src/services/containerservice.h"
-#include "src/services/scriptservice.h"
-#include "src/services/servicemanager.h"
-#include "src/services/sudosession.h"
+#include "config/envloader.h"
+#include "services/containers/containerservice.h"
+#include "services/scripts/scriptservice.h"
+#include "services/system/servicemanager.h"
+#include "services/process/sudosession.h"
 
 int main(int argc, char *argv[])
 {

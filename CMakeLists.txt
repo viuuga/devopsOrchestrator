@@ -20,49 +20,57 @@ qt_add_executable(appproject_1
     src/data/databasesession.cpp
     src/data/databasetransaction.h
     src/data/databasetransaction.cpp
-    src/data/databasemigrator.h
-    src/data/databasemigrator.cpp
     src/data/dbworker.h
     src/data/dbworker.cpp
     src/data/containerinfo.h
     src/data/scriptgroup.h
     src/data/scriptinfo.h
 
-    src/services/servicestate.h
-    src/services/servicemodel.h
-    src/services/servicemodel.cpp
-    src/services/servicefiltermodel.h
-    src/services/servicefiltermodel.cpp
-    src/services/servicelistcontroller.h
-    src/services/servicelistcontroller.cpp
-    src/services/systemctl.h
-    src/services/systemctl.cpp
-    src/services/commandrunner.h
-    src/services/commandrunner.cpp
-    src/services/sudosession.h
-    src/services/sudosession.cpp
-    src/services/systemctlparser.h
-    src/services/systemctlparser.cpp
-    src/services/systempoller.h
-    src/services/systempoller.cpp
-    src/services/serviceaction.h
-    src/services/serviceaction.cpp
-    src/services/servicedatabasereader.h
-    src/services/servicedatabasereader.cpp
-    src/services/systemstatewriter.h
-    src/services/systemstatewriter.cpp
-    src/services/servicemanager.h
-    src/services/servicemanager.cpp
-    src/services/servicesystemworker.h
-    src/services/servicesystemworker.cpp
-    src/services/scriptservice.h
-    src/services/scriptservice.cpp
-    src/services/scriptworker.h
-    src/services/scriptworker.cpp
-    src/services/containerworker.h
-    src/services/containerworker.cpp
-    src/services/containerservice.h
-    src/services/containerservice.cpp
+    src/services/system/servicestate.h
+    src/services/system/servicemodel.h
+    src/services/system/servicemodel.cpp
+    src/services/system/servicefiltermodel.h
+    src/services/system/servicefiltermodel.cpp
+    src/services/system/servicelistcontroller.h
+    src/services/system/servicelistcontroller.cpp
+    src/services/system/systemctl.h
+    src/services/system/systemctl.cpp
+    src/services/process/commandrunner.h
+    src/services/process/commandrunner.cpp
+    src/services/process/sudosession.h
+    src/services/process/sudosession.cpp
+    src/services/system/systemctlparser.h
+    src/services/system/systemctlparser.cpp
+    src/services/system/systempoller.h
+    src/services/system/systempoller.cpp
+    src/services/system/serviceaction.h
+    src/services/system/serviceaction.cpp
+    src/services/system/servicedatabasereader.h
+    src/services/system/servicedatabasereader.cpp
+    src/services/system/systemstatewriter.h
+    src/services/system/systemstatewriter.cpp
+    src/services/system/servicemanager.h
+    src/services/system/servicemanager.cpp
+    src/services/system/servicesystemworker.h
+    src/services/system/servicesystemworker.cpp
+    src/services/scripts/scriptservice.h
+    src/services/scripts/scriptservice.cpp
+    src/services/scripts/scriptfilestore.h
+    src/services/scripts/scriptfilestore.cpp
+    src/services/scripts/scriptworker.h
+    src/services/scripts/scriptworker.cpp
+    src/services/containers/containerworker.h
+    src/services/containers/containerworker.cpp
+    src/services/containers/containerimageworker.h
+    src/services/containers/containerimageworker.cpp
+    src/services/containers/containerscriptworker.h
+    src/services/containers/containerscriptworker.cpp
+    src/services/containers/containerprocess.h
+    src/services/containers/containerprocess.cpp
+    src/services/containers/containerparser.h
+    src/services/containers/containerparser.cpp
+    src/services/containers/containerservice.h
+    src/services/containers/containerservice.cpp
 )
 
 # Каталог проекта: в него по умолчанию сохраняются файлы скриптов.
@@ -92,6 +100,7 @@ qt_add_resources(appproject_1 "app"
         qml/CommonElements/InputField.qml
         qml/CommonElements/ServiceDelegate.qml
         qml/CommonElements/SudoPasswordDialog.qml
+        qml/CommonElements/AppScrollBar.qml
 
         qml/Services/ServicesToolbar.qml
         qml/Services/StateFilterBar.qml

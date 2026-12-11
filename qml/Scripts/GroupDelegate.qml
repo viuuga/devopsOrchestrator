@@ -15,9 +15,25 @@ Rectangle {
     signal selected(int groupId)
     signal removeRequested(int groupId)
 
-    height: 60
-    color: isSelected ? Colors.itemSelectedColor
-         : (hoverArea.containsMouse ? Colors.itemHoverColor : "transparent")
+    height: 68
+    radius: 8
+
+    color: {
+        if (isSelected)
+            return Colors.itemSelectedColor
+        if (hoverArea.containsMouse)
+            return Colors.panelHoverColor
+        return Colors.inputColor
+    }
+
+    border.width: 1
+    border.color: isSelected ? Colors.accentColor
+                             : (hoverArea.containsMouse ? Colors.accentColor
+                                                        : Colors.panelBorderColor)
+
+    Behavior on color {
+        ColorAnimation { duration: 130 }
+    }
 
     MouseArea {
         id: hoverArea
@@ -113,16 +129,5 @@ Rectangle {
 
             onClicked: groupDelegate.removeRequested(groupDelegate.modelData.id)
         }
-    }
-
-    Rectangle {
-        anchors {
-            left: parent.left
-            right: parent.right
-            bottom: parent.bottom
-        }
-
-        height: 1
-        color: Colors.dividerColor
     }
 }

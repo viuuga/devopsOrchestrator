@@ -16,8 +16,18 @@ Rectangle {
     signal removeRequested(int scriptId)
     signal openRequested(int scriptId)
 
-    height: 62
-    color: hoverArea.containsMouse ? Colors.itemHoverColor : "transparent"
+    height: 76
+    radius: 8
+
+    color: hoverArea.containsMouse ? Colors.panelHoverColor
+                                   : Colors.panelColor
+    border.width: 1
+    border.color: hoverArea.containsMouse ? Colors.accentColor
+                                          : Colors.panelBorderColor
+
+    Behavior on color {
+        ColorAnimation { duration: 130 }
+    }
 
     MouseArea {
         id: hoverArea
@@ -108,14 +118,4 @@ Rectangle {
         }
     }
 
-    Rectangle {
-        anchors {
-            left: parent.left
-            right: parent.right
-            bottom: parent.bottom
-        }
-
-        height: 1
-        color: Colors.dividerColor
-    }
 }

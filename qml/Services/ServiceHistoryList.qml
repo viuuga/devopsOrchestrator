@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
+import "../CommonElements"
 import "../../Constants"
 
 // Список переходов статуса выбранной службы.
@@ -15,9 +17,10 @@ Item {
         anchors.fill: parent
         clip: true
         model: historyList.history
-        spacing: 2
+        spacing: 6
+        ScrollBar.vertical: AppScrollBar {}
 
-        delegate: Item {
+        delegate: Rectangle {
             id: historyEntry
 
             required property var modelData
@@ -29,16 +32,25 @@ Item {
             readonly property var timeValue: modelData.time
 
             width: listView.width
-            height: 38
+            height: 54
+            radius: 8
+            color: historyArea.containsMouse ? Colors.panelHoverColor
+                                             : Colors.inputColor
+            border.width: 1
+            border.color: historyArea.containsMouse ? Colors.panelBorderColor
+                                                    : Colors.dividerColor
+
+            MouseArea { id: historyArea; anchors.fill: parent; hoverEnabled: true }
 
             Column {
                 anchors {
                     left: parent.left
                     right: parent.right
                     verticalCenter: parent.verticalCenter
+                    margins: 8
                 }
 
-                spacing: 2
+                spacing: 3
 
                 Text {
                     width: parent.width
@@ -58,17 +70,6 @@ Item {
                     color: Colors.secondaryTextColor
                     font.pixelSize: 9
                 }
-            }
-
-            Rectangle {
-                anchors {
-                    left: parent.left
-                    right: parent.right
-                    bottom: parent.bottom
-                }
-
-                height: 1
-                color: Colors.dividerColor
             }
         }
 

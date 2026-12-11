@@ -3,8 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../Constants"
 
-// Модальный запрос пароля sudo на текущую сессию приложения.
-// Пароль не сохраняется на диск и передаётся только в SudoSession.
+// Модальный запрос пароля sudo на текущую сессию приложения (Stitch Dark & Light).
 Item {
     id: dialog
 
@@ -44,9 +43,8 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "#A0000000"
+        color: Colors.overlayColor
 
-        // Модальный слой: клики не должны закрывать окно и попадать на страницы.
         MouseArea {
             anchors.fill: parent
         }
@@ -56,92 +54,201 @@ Item {
         id: card
 
         width: 460
-        height: contentColumn.height + 40
+        height: mainCol.implicitHeight
         anchors.centerIn: parent
         radius: SizeConsts.panelRadius
         color: Colors.panelColor
         border.width: 1
         border.color: Colors.panelBorderColor
+        clip: true
 
         MouseArea {
             anchors.fill: parent
         }
 
         Column {
-            id: contentColumn
+            id: mainCol
 
-            anchors {
-                left: parent.left
-                right: parent.right
-                top: parent.top
-                margins: 20
-            }
+            width: parent.width
 
-            spacing: 10
-
-            Text {
+            // Шапка диалога.
+            Item {
                 width: parent.width
-                text: "Пароль sudo"
-                color: Colors.primaryTextColor
-                font.pixelSize: 15
-                font.bold: true
-            }
+                height: 54
 
-            Text {
-                width: parent.width
-                text: "Введите пароль один раз. Он будет храниться только "
-                      + "в памяти приложения до выхода и использоваться для "
-                      + "команд systemctl, docker, podman и bash."
-                color: Colors.secondaryTextColor
-                font.pixelSize: 10
-                wrapMode: Text.Wrap
-            }
+                Row {
+                    anchors {
+                        left: parent.left
+                        leftMargin: 20
+                        verticalCenter: parent.verticalCenter
+                    }
+                    spacing: 10
 
-            Text {
-                width: parent.width
-                text: "Пароль пользователя"
-                color: Colors.secondaryTextColor
-                font.pixelSize: 10
-                font.bold: true
-            }
+                    Rectangle {
+                        width: 28
+                        height: 28
+                        radius: 7
+                        color: Colors.chipColor
+                        border.width: 1
+                        border.color: Colors.panelBorderColor
+                        anchors.verticalCenter: parent.verticalCenter
 
-            InputField {
-                id: passwordInput
+                        Text {
+                            anchors.centerIn: parent
+                            text: "#"
+                            color: Colors.chipTextColor
+                            font.family: "monospace"
+                            font.pixelSize: 13
+                            font.bold: true
+                        }
+                    }
 
-                width: parent.width
-                enabled: !dialog.busy
-                echoMode: TextInput.Password
-                placeholderText: "Пароль"
-                onAccepted: dialog.submit()
-            }
-
-            Text {
-                id: errorLabel
-
-                width: parent.width
-                visible: text.length > 0
-                text: dialog.errorText
-                color: Colors.dangerColor
-                font.pixelSize: 10
-                wrapMode: Text.Wrap
-            }
-
-            Row {
-                width: parent.width
-                layoutDirection: Qt.RightToLeft
-                spacing: 8
-
-                ActionButton {
-                    text: dialog.busy ? "Проверка..." : "Войти"
-                    primary: true
-                    enabled: !dialog.busy && passwordInput.text.length > 0
-                    onClicked: dialog.submit()
+                    Text {
+                        text: "Авторизация sudo"
+                        color: Colors.primaryTextColor
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                 }
 
-                ActionButton {
-                    text: "Отмена"
-                    enabled: !dialog.busy
-                    onClicked: dialog.cancelled()
+                Rectangle {
+                    width: 28
+                    height: 28
+                    radius: 6
+                    anchors {
+                        right: parent.right
+                        rightMargin: 14
+                        verticalCenter: parent.verticalCenter
+                    }
+                    color: closeMouse.containsMouse ? Colors.panelHoverColor : "transparent"
+                    visible: !dialog.busy
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "×"
+                        color: Colors.secondaryTextColor
+                        font.pixelSize: 18
+                    }
+
+                    MouseArea {
+                        id: closeMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: dialog.cancelled()
+                    }
+                }
+
+                Rectangle {
+                    anchors {
+                        left: parent.left
+                        right: parent.right
+                        bottom: parent.bottom
+                    }
+                    height: 1
+                    color: Colors.dividerColor
+                }
+            }
+
+            // Тело диалога.
+            Column {
+                width: parent.width
+                padding: 20
+                spacing: 12
+
+                Text {
+                    width: parent.width - 40
+                    text: "Введите пароль один раз. Он хранится только в памяти процесса до закрытия приложения и используется для команд systemctl, docker, podman и bash."
+                    color: Colors.secondaryTextColor
+                    font.pixelSize: 12
+                    lineHeight: 1.35
+                    wrapMode: Text.Wrap
+                }
+
+                Column {
+                    width: parent.width - 40
+                    spacing: 6
+
+                    Text {
+                        text: "Пароль пользователя"
+                        color: Colors.secondaryTextColor
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
+
+                    InputField {
+                        id: passwordInput
+
+                        width: parent.width
+                        enabled: !dialog.busy
+                        echoMode: TextInput.Password
+                        placeholderText: "Введите пароль sudo..."
+                        onAccepted: dialog.submit()
+                    }
+                }
+
+                Rectangle {
+                    width: parent.width - 40
+                    height: errorLabel.implicitHeight + 16
+                    radius: 8
+                    color: Colors.dangerBgColor
+                    border.width: 1
+                    border.color: Colors.dangerColor
+                    visible: dialog.errorText.length > 0
+
+                    Text {
+                        id: errorLabel
+
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            verticalCenter: parent.verticalCenter
+                            margins: 10
+                        }
+                        text: dialog.errorText
+                        color: Colors.dangerColor
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+
+            // Футер с кнопками.
+            Item {
+                width: parent.width
+                height: 58
+
+                Rectangle {
+                    anchors {
+                        left: parent.left
+                        right: parent.right
+                        top: parent.top
+                    }
+                    height: 1
+                    color: Colors.dividerColor
+                }
+
+                Row {
+                    anchors {
+                        right: parent.right
+                        rightMargin: 20
+                        verticalCenter: parent.verticalCenter
+                    }
+                    spacing: 8
+
+                    ActionButton {
+                        text: "Отмена"
+                        enabled: !dialog.busy
+                        onClicked: dialog.cancelled()
+                    }
+
+                    ActionButton {
+                        text: dialog.busy ? "Проверка..." : "Войти"
+                        primary: true
+                        enabled: !dialog.busy && passwordInput.text.length > 0
+                        onClicked: dialog.submit()
+                    }
                 }
             }
         }

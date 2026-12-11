@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
+import "../CommonElements"
 import "../../Constants"
 
 // Панель со списком скриптов выбранной группы.
@@ -62,7 +64,9 @@ Rectangle {
         }
 
         clip: true
+        spacing: 8
         model: scriptService.scripts
+        ScrollBar.vertical: AppScrollBar {}
 
         delegate: ScriptDelegate {
             width: ListView.view.width

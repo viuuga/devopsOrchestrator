@@ -15,6 +15,8 @@ Rectangle {
     height: infoColumn.height + 20
     radius: 8
     color: Colors.inputColor
+    border.width: 1
+    border.color: Colors.dividerColor
 
     Column {
         id: infoColumn
