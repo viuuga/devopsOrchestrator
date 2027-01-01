@@ -32,10 +32,10 @@ int main(int argc, char *argv[])
     ContainerService containerService;
 
     if (serviceManager.databaseAvailable()) {
-        qInfo().noquote() << "PostgreSQL history enabled:"
+        qInfo().noquote() << "SQLite database enabled:"
                           << serviceManager.databaseName();
     } else {
-        qWarning().noquote() << "PostgreSQL history unavailable:"
+        qWarning().noquote() << "SQLite database unavailable:"
                              << serviceManager.databaseError();
     }
 

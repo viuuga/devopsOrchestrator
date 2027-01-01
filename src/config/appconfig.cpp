@@ -1,5 +1,7 @@
 #include "appconfig.h"
 
+#include <QDir>
+#include <QStandardPaths>
 #include <QString>
 
 namespace {
@@ -17,19 +19,23 @@ QString environmentString(const char *name, const QString &fallback)
     return value.isEmpty() ? fallback : value;
 }
 
+QString defaultDatabasePath()
+{
+    QString baseDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (baseDir.isEmpty())
+        baseDir = QDir::currentPath();
+    return QDir(baseDir).filePath(QStringLiteral("devops_orchestrator.db"));
+}
+
 } // namespace
 
 AppConfig loadAppConfig()
 {
     AppConfig config;
 
-    config.database.host = environmentString("DEVOPS_DB_HOST", config.database.host);
-    config.database.port = environmentInt("DEVOPS_DB_PORT", config.database.port);
-    config.database.name = environmentString("DEVOPS_DB_NAME", config.database.name);
-    config.database.user = environmentString("DEVOPS_DB_USER", config.database.user);
-    config.database.password = environmentString("DEVOPS_DB_PASSWORD", QString());
-    config.database.connectTimeoutMs =
-        environmentInt("DEVOPS_DB_CONNECT_TIMEOUT", config.database.connectTimeoutMs);
+    config.database.path = environmentString("DEVOPS_DB_PATH", defaultDatabasePath());
+    config.database.busyTimeoutMs =
+        environmentInt("DEVOPS_DB_BUSY_TIMEOUT_MS", config.database.busyTimeoutMs);
     config.database.retryIntervalMs =
         environmentInt("DEVOPS_DB_RETRY_INTERVAL_SECONDS", 30) * 1000;
 

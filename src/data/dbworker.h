@@ -13,7 +13,7 @@
 
 class DatabaseSession;
 
-// Единая точка доступа к PostgreSQL.
+// Единая точка доступа к локальной БД SQLite.
 //
 // Все SQL-запросы проекта живут только в dbworker.cpp. Каждый модуль, которому
 // нужна база, работает через dbWorker (создаёт свой экземпляр в своём потоке,
@@ -32,9 +32,7 @@ public:
     explicit dbWorker(QObject *parent = nullptr);
     ~dbWorker() override;
 
-    bool open(const QString &host, int port, const QString &databaseName,
-              const QString &user, const QString &password,
-              int connectTimeoutMs);
+    bool open(const QString &databasePath, int busyTimeoutMs = 5000);
     void close();
 
     bool isOpen() const;
@@ -89,9 +87,17 @@ public:
     // Полная синхронизация состояния systemd в БД в одной транзакции.
     bool syncServices(const QVector<ServiceState> &services);
 
+    // -------- Группы служб --------
+    QVariantList loadServiceGroups();
+    int createServiceGroup(const QString &name, const QString &description);
+    bool removeServiceGroup(int groupId);
+    bool addServiceToGroup(int groupId, const QString &unitName);
+    bool removeServiceFromGroup(int groupId, const QString &unitName);
+    QStringList loadServiceGroupMembers(int groupId);
+    QVariantList loadGroupsForService(const QString &unitName);
+
     // -------- Схема --------
-    // Read-only проверка обязательных таблиц. Схема создаётся отдельно
-    // из db_shema/lastddl_v2.sql; runtime-миграций нет.
+    // Проверяет обязательные таблицы в SQLite и при отсутствии создаёт схему.
     bool verifySchema();
 
 signals:

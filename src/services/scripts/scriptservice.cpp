@@ -581,19 +581,14 @@ bool ScriptService::ensureConnected()
     m_retryTimer.restart();
     m_db.close();
 
-    const bool opened = m_db.open(m_config.database.host,
-                                  m_config.database.port,
-                                  m_config.database.name,
-                                  m_config.database.user,
-                                  m_config.database.password,
-                                  m_config.database.connectTimeoutMs);
+    const bool opened = m_db.open(m_config.database.path,
+                                  m_config.database.busyTimeoutMs);
     if (!opened) {
-        setLastError(tr("Нет подключения к PostgreSQL: %1").arg(m_db.lastError()));
+        setLastError(tr("Нет подключения к SQLite: %1").arg(m_db.lastError()));
         updateDatabaseState();
         return false;
     }
 
-    // Скриптовые таблицы должны существовать в итоговой схеме lastddl_v2.sql.
     if (!m_db.verifySchema()) {
         setLastError(tr("Не найдены таблицы БД: %1").arg(m_db.lastError()));
         m_db.close();

@@ -28,6 +28,14 @@ public:
     bool reload(QVector<ServiceState> &services);
     QVariantList historyForService(const QString &unitName, int limit);
 
+    QVariantList loadServiceGroups();
+    int createServiceGroup(const QString &name, const QString &description);
+    bool removeServiceGroup(int groupId);
+    bool addServiceToGroup(int groupId, const QString &unitName);
+    bool removeServiceFromGroup(int groupId, const QString &unitName);
+    QStringList loadServiceGroupMembers(int groupId);
+    QVariantList loadGroupsForService(const QString &unitName);
+
     bool isAvailable() const;
     QString databaseName() const;
     QString errorString() const;

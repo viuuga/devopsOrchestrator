@@ -268,16 +268,150 @@ QVariantMap ServiceManager::serviceInfo(const QString &unitName) const
     return m_list.serviceInfo(unitName);
 }
 
+QVariantList ServiceManager::serviceGroups() const
+{
+    return m_serviceGroups;
+}
+
+void ServiceManager::reloadServiceGroups()
+{
+    if (!m_database)
+        return;
+
+    const QVariantList groups = m_database->loadServiceGroups();
+    if (m_serviceGroups != groups) {
+        m_serviceGroups = groups;
+        emit serviceGroupsChanged();
+    }
+    updateDatabaseState();
+}
+
+int ServiceManager::createServiceGroup(const QString &name,
+                                       const QString &description)
+{
+    if (!m_database)
+        return -1;
+
+    const int id = m_database->createServiceGroup(name, description);
+    if (id <= 0) {
+        const QString err = m_database->errorString();
+        setLastError(err.isEmpty() ? tr("Не удалось создать группу служб.") : err);
+        updateDatabaseState();
+        return -1;
+    }
+
+    setLastError(QString());
+    reloadServiceGroups();
+    return id;
+}
+
+bool ServiceManager::removeServiceGroup(int groupId)
+{
+    if (!m_database)
+        return false;
+
+    if (!m_database->removeServiceGroup(groupId)) {
+        const QString err = m_database->errorString();
+        setLastError(err.isEmpty() ? tr("Не удалось удалить группу служб.") : err);
+        updateDatabaseState();
+        return false;
+    }
+
+    setLastError(QString());
+    reloadServiceGroups();
+    return true;
+}
+
+bool ServiceManager::addServiceToGroup(int groupId, const QString &unitName)
+{
+    if (!m_database)
+        return false;
+
+    if (!m_database->addServiceToGroup(groupId, unitName)) {
+        const QString err = m_database->errorString();
+        setLastError(err.isEmpty() ? tr("Не удалось добавить службу в группу.") : err);
+        updateDatabaseState();
+        return false;
+    }
+
+    setLastError(QString());
+    reloadServiceGroups();
+    return true;
+}
+
+bool ServiceManager::removeServiceFromGroup(int groupId, const QString &unitName)
+{
+    if (!m_database)
+        return false;
+
+    if (!m_database->removeServiceFromGroup(groupId, unitName)) {
+        const QString err = m_database->errorString();
+        setLastError(err.isEmpty() ? tr("Не удалось удалить службу из группы.") : err);
+        updateDatabaseState();
+        return false;
+    }
+
+    setLastError(QString());
+    reloadServiceGroups();
+    return true;
+}
+
+QVariantList ServiceManager::groupsForService(const QString &unitName)
+{
+    if (!m_database || unitName.isEmpty())
+        return {};
+
+    const QVariantList groups = m_database->loadGroupsForService(unitName);
+    updateDatabaseState();
+    return groups;
+}
+
+void ServiceManager::performGroupAction(int groupId, const QString &action)
+{
+    const QString normalized = action.trimmed().toLower();
+    if (!isSupportedAction(normalized)) {
+        setLastError(tr("Неизвестное действие: %1").arg(action));
+        return;
+    }
+
+    if (!CommandRunner::credentialsReady()) {
+        setLastError(tr("Требуется пароль sudo."));
+        return;
+    }
+
+    if (!m_database)
+        return;
+
+    const QStringList members = m_database->loadServiceGroupMembers(groupId);
+    if (members.isEmpty()) {
+        setLastError(tr("В выбранной группе нет служб."));
+        return;
+    }
+
+    setLastError(QString());
+    for (const QString &unitName : members)
+        enqueueAction(unitName, normalized);
+}
+
 void ServiceManager::reloadFromDatabase()
 {
     QVector<ServiceState> services;
 
     if (m_database->reload(services)) {
         m_list.apply(services);
+        const QVariantList groups = m_database->loadServiceGroups();
+        if (m_serviceGroups != groups) {
+            m_serviceGroups = groups;
+            emit serviceGroupsChanged();
+        }
     } else {
-        // Единственный источник истины для интерфейса — PostgreSQL.
+        // Единственный источник истины для интерфейса — SQLite.
         // При потере соединения не показываем устаревший снимок из памяти.
         m_list.apply({});
+        if (!m_serviceGroups.isEmpty()) {
+            m_serviceGroups.clear();
+            emit serviceGroupsChanged();
+        }
     }
 
     updateDatabaseState();

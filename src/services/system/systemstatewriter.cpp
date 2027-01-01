@@ -81,18 +81,13 @@ bool SystemStateWriter::ensureConnected()
     m_writer.close();
     m_warning.clear();
 
-    const bool opened = m_writer.open(m_config.database.host,
-                                      m_config.database.port,
-                                      m_config.database.name,
-                                      m_config.database.user,
-                                      m_config.database.password,
-                                      m_config.database.connectTimeoutMs);
+    const bool opened = m_writer.open(m_config.database.path,
+                                      m_config.database.busyTimeoutMs);
     if (!opened) {
         updateStatus(false, m_writer.lastError(), QString());
         return false;
     }
 
-    // Схема должна быть пересоздана отдельно из db_shema/lastddl_v2.sql.
     if (!m_writer.verifySchema()) {
         updateStatus(false, m_writer.lastError(), QString());
         m_writer.close();

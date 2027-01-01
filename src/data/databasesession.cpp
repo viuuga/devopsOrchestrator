@@ -1,6 +1,9 @@
 #include "databasesession.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QSqlError>
+#include <QSqlQuery>
 #include <QUuid>
 
 namespace {
@@ -21,39 +24,56 @@ DatabaseSession::~DatabaseSession()
     close();
 }
 
-bool DatabaseSession::open(const QString &host, int port, const QString &databaseName,
-                           const QString &user, const QString &password,
-                           int connectTimeoutMs)
+bool DatabaseSession::open(const QString &databasePath, int busyTimeoutMs)
 {
     close();
     m_lastError.clear();
 
     if (!isDriverAvailable()) {
         m_lastError = QStringLiteral(
-            "Драйвер QPSQL не найден. Установите плагин Qt PostgreSQL "
-            "и системную библиотеку libpq.");
+            "Драйвер QSQLITE не найден. Установите плагин Qt SQLite.");
         return false;
     }
 
-    m_connectionName = nextConnectionName();
-    m_database = QSqlDatabase::addDatabase(QStringLiteral("QPSQL"), m_connectionName);
-    m_database.setHostName(host);
-    m_database.setPort(port);
-    m_database.setDatabaseName(databaseName);
-    m_database.setUserName(user);
-    if (!password.isEmpty())
-        m_database.setPassword(password);
+    if (databasePath.isEmpty()) {
+        m_lastError = QStringLiteral("Не указан путь к файлу БД SQLite.");
+        return false;
+    }
 
-    const int timeout = connectTimeoutMs > 0 ? connectTimeoutMs : 3000;
-    m_database.setConnectOptions(QStringLiteral("connect_timeout=%1").arg(timeout));
+    if (databasePath != QStringLiteral(":memory:")) {
+        const QFileInfo info(databasePath);
+        if (!info.dir().mkpath(QStringLiteral("."))) {
+            m_lastError = QStringLiteral("Не удалось создать каталог для БД: %1")
+                              .arg(info.dir().absolutePath());
+            return false;
+        }
+    }
+
+    m_connectionName = nextConnectionName();
+    m_database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
+    m_database.setDatabaseName(databasePath);
+
+    const int timeout = busyTimeoutMs > 0 ? busyTimeoutMs : 5000;
+    m_database.setConnectOptions(QStringLiteral("QSQLITE_BUSY_TIMEOUT=%1").arg(timeout));
 
     if (!m_database.open()) {
         m_lastError = m_database.lastError().text();
         if (m_lastError.isEmpty())
-            m_lastError = QStringLiteral("Не удалось подключиться к PostgreSQL.");
+            m_lastError = QStringLiteral("Не удалось открыть базу данных SQLite.");
         close();
         return false;
     }
+
+    QSqlQuery pragmaQuery(m_database);
+    if (!pragmaQuery.exec(QStringLiteral("PRAGMA foreign_keys = ON;"))) {
+        m_lastError = pragmaQuery.lastError().text();
+        close();
+        return false;
+    }
+
+    // WAL улучшает параллельное чтение из UI-потока и запись из фонового потока.
+    pragmaQuery.exec(QStringLiteral("PRAGMA journal_mode = WAL;"));
+    pragmaQuery.exec(QStringLiteral("PRAGMA synchronous = NORMAL;"));
 
     m_open = true;
     return true;
@@ -99,5 +119,5 @@ QString DatabaseSession::lastError() const
 
 bool DatabaseSession::isDriverAvailable()
 {
-    return QSqlDatabase::isDriverAvailable(QStringLiteral("QPSQL"));
+    return QSqlDatabase::isDriverAvailable(QStringLiteral("QSQLITE"));
 }

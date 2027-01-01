@@ -53,6 +53,87 @@ QVariantList ServiceDatabaseReader::historyForService(const QString &unitName, i
     return history;
 }
 
+QVariantList ServiceDatabaseReader::loadServiceGroups()
+{
+    if (!ensureConnected())
+        return {};
+
+    QVariantList groups = m_database.loadServiceGroups();
+    if (!m_database.isOpen() || !m_database.lastError().isEmpty()) {
+        closeConnection();
+        return {};
+    }
+    return groups;
+}
+
+int ServiceDatabaseReader::createServiceGroup(const QString &name,
+                                              const QString &description)
+{
+    if (!ensureConnected())
+        return -1;
+
+    const int id = m_database.createServiceGroup(name, description);
+    if (!m_database.isOpen())
+        closeConnection();
+    return id;
+}
+
+bool ServiceDatabaseReader::removeServiceGroup(int groupId)
+{
+    if (!ensureConnected())
+        return false;
+
+    const bool ok = m_database.removeServiceGroup(groupId);
+    if (!m_database.isOpen())
+        closeConnection();
+    return ok;
+}
+
+bool ServiceDatabaseReader::addServiceToGroup(int groupId, const QString &unitName)
+{
+    if (!ensureConnected())
+        return false;
+
+    const bool ok = m_database.addServiceToGroup(groupId, unitName);
+    if (!m_database.isOpen())
+        closeConnection();
+    return ok;
+}
+
+bool ServiceDatabaseReader::removeServiceFromGroup(int groupId,
+                                                   const QString &unitName)
+{
+    if (!ensureConnected())
+        return false;
+
+    const bool ok = m_database.removeServiceFromGroup(groupId, unitName);
+    if (!m_database.isOpen())
+        closeConnection();
+    return ok;
+}
+
+QStringList ServiceDatabaseReader::loadServiceGroupMembers(int groupId)
+{
+    if (!ensureConnected())
+        return {};
+
+    const QStringList members = m_database.loadServiceGroupMembers(groupId);
+    if (!m_database.isOpen())
+        closeConnection();
+    return members;
+}
+
+QVariantList ServiceDatabaseReader::loadGroupsForService(const QString &unitName)
+{
+    if (!ensureConnected())
+        return {};
+
+    const QVariantList groups = m_database.loadGroupsForService(unitName);
+    if (!m_database.isOpen())
+        closeConnection();
+    return groups;
+}
+
 bool ServiceDatabaseReader::isAvailable() const
 {
     return m_database.isOpen();
@@ -97,19 +178,14 @@ bool ServiceDatabaseReader::ensureConnected()
     m_retryTimer.restart();
     closeConnection();
 
-    const bool opened = m_database.open(m_config.database.host,
-                                        m_config.database.port,
-                                        m_config.database.name,
-                                        m_config.database.user,
-                                        m_config.database.password,
-                                        m_config.database.connectTimeoutMs);
+    const bool opened = m_database.open(m_config.database.path,
+                                        m_config.database.busyTimeoutMs);
     if (!opened) {
         m_error = m_database.lastError();
         m_warning.clear();
         return false;
     }
 
-    // Только проверяем обязательные таблицы; схема создаётся отдельно.
     if (!m_database.verifySchema()) {
         m_error = m_database.lastError();
         m_warning.clear();

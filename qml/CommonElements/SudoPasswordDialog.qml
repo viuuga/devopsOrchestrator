@@ -47,6 +47,10 @@ Item {
 
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            preventStealing: true
+            onWheel: function (wheel) { wheel.accepted = true }
         }
     }
 
@@ -64,6 +68,10 @@ Item {
 
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            preventStealing: true
+            onWheel: function (wheel) { wheel.accepted = true }
         }
 
         Column {

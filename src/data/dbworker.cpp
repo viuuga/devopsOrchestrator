@@ -67,16 +67,13 @@ dbWorker::~dbWorker()
     close();
 }
 
-bool dbWorker::open(const QString &host, int port, const QString &databaseName,
-                    const QString &user, const QString &password,
-                    int connectTimeoutMs)
+bool dbWorker::open(const QString &databasePath, int busyTimeoutMs)
 {
     close();
     setError(QString());
 
     m_session = std::make_unique<DatabaseSession>();
-    const bool opened = m_session->open(host, port, databaseName, user, password,
-                                        connectTimeoutMs);
+    const bool opened = m_session->open(databasePath, busyTimeoutMs);
     if (!opened) {
         setError(m_session->lastError());
         m_session.reset();
@@ -121,7 +118,7 @@ bool dbWorker::ensureOpen()
 {
     if (m_session && m_session->isOpen())
         return true;
-    setError(QStringLiteral("Нет подключения к PostgreSQL."));
+    setError(QStringLiteral("Нет подключения к SQLite."));
     return false;
 }
 
@@ -154,7 +151,9 @@ QVector<ServiceState> dbWorker::loadServices()
     QSqlQuery query(m_session->database());
     if (!query.exec(QStringLiteral(
             "SELECT system_name, name, status, load_state, unit_file_state, main_pid "
-            "FROM service WHERE system_name IS NOT NULL ORDER BY system_name"))) {
+            "FROM service "
+            "WHERE system_name IS NOT NULL "
+            "ORDER BY system_name"))) {
         m_error = query.lastError().text();
         return services;
     }
@@ -192,7 +191,7 @@ bool dbWorker::syncServices(const QVector<ServiceState> &services)
     m_error.clear();
 
     if (!ensureOpen()) {
-        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        m_error = QStringLiteral("Нет подключения к SQLite.");
         return false;
     }
 
@@ -270,7 +269,6 @@ bool dbWorker::syncServices(const QVector<ServiceState> &services)
             insert.bindValue(QStringLiteral(":main_pid"), service.mainPid);
 
             if (!insert.exec()) {
-                // Строку мог создать другой писатель между UPDATE и INSERT.
                 const QString insertError = insert.lastError().text();
                 if (!update.exec() || update.numRowsAffected() == 0) {
                     m_error = insertError.isEmpty()
@@ -282,7 +280,6 @@ bool dbWorker::syncServices(const QVector<ServiceState> &services)
             }
         }
 
-        // Первичное появление службы в БД не считается переходом статуса.
         if (previousStatus.isEmpty() || previousStatus == status)
             continue;
 
@@ -324,7 +321,7 @@ QVariantList dbWorker::loadHistory(const QString &unitName, int limit)
     if (limit <= 0)
         limit = 100;
     if (!ensureOpen()) {
-        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        m_error = QStringLiteral("Нет подключения к SQLite.");
         return result;
     }
     if (unitName.isEmpty())
@@ -336,7 +333,8 @@ QVariantList dbWorker::loadHistory(const QString &unitName, int limit)
         "FROM service_status_change c "
         "JOIN service d ON d.id = c.service_id "
         "WHERE d.system_name = :system_name "
-        "ORDER BY c.changed_at DESC, c.id DESC LIMIT :limit"));
+        "ORDER BY c.changed_at DESC, c.id DESC "
+        "LIMIT :limit"));
     query.bindValue(QStringLiteral(":system_name"),
                     shortened(unitName, maximumUnitNameLength));
     query.bindValue(QStringLiteral(":limit"), limit);
@@ -375,7 +373,8 @@ QVector<ScriptGroup> dbWorker::loadScriptGroups()
     QSqlQuery query(m_session->database());
     if (!query.exec(QStringLiteral(
             "SELECT id, name, work_directory, description "
-            "FROM script_group ORDER BY name"))) {
+            "FROM script_group "
+            "ORDER BY name"))) {
         m_error = query.lastError().text();
         return list;
     }
@@ -404,7 +403,8 @@ QVector<ScriptInfo> dbWorker::loadScripts(int groupId)
     QSqlQuery query(m_session->database());
     query.prepare(QStringLiteral(
         "SELECT id, group_id, file_path, name, description "
-        "FROM bash_script WHERE group_id = :group_id OR :group_id <= 0 "
+        "FROM bash_script "
+        "WHERE group_id = :group_id OR :group_id <= 0 "
         "ORDER BY name"));
     query.bindValue(QStringLiteral(":group_id"), groupId);
 
@@ -503,12 +503,14 @@ bool dbWorker::removeScript(int scriptId)
     m_error.clear();
 
     if (!ensureOpen()) {
-        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        m_error = QStringLiteral("Нет подключения к SQLite.");
         return false;
     }
 
     QSqlQuery query(m_session->database());
-    query.prepare(QStringLiteral("DELETE FROM bash_script WHERE id = :id"));
+    query.prepare(QStringLiteral("DELETE "
+                                 "FROM bash_script "
+                                 "WHERE id = :id"));
     query.bindValue(QStringLiteral(":id"), scriptId);
 
     if (!query.exec()) {
@@ -524,7 +526,7 @@ bool dbWorker::removeGroup(int groupId)
     m_error.clear();
 
     if (!ensureOpen()) {
-        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        m_error = QStringLiteral("Нет подключения к SQLite.");
         return false;
     }
 
@@ -537,7 +539,8 @@ bool dbWorker::removeGroup(int groupId)
     }
 
     QSqlQuery scripts(db);
-    scripts.prepare(QStringLiteral("DELETE FROM bash_script WHERE group_id = :group_id"));
+    scripts.prepare(QStringLiteral("DELETE FROM bash_script "
+                                   "WHERE group_id = :group_id"));
     scripts.bindValue(QStringLiteral(":group_id"), groupId);
     if (!scripts.exec()) {
         m_error = scripts.lastError().text();
@@ -546,7 +549,8 @@ bool dbWorker::removeGroup(int groupId)
     }
 
     QSqlQuery group(db);
-    group.prepare(QStringLiteral("DELETE FROM script_group WHERE id = :group_id"));
+    group.prepare(QStringLiteral("DELETE FROM script_group "
+                                 "WHERE id = :group_id"));
     group.bindValue(QStringLiteral(":group_id"), groupId);
     if (!group.exec()) {
         m_error = group.lastError().text();
@@ -574,7 +578,8 @@ QVector<ContainerInfo> dbWorker::loadContainers()
     QSqlQuery query(m_session->database());
     if (!query.exec(QStringLiteral(
             "SELECT container_id, name, image, engine, state, status "
-            "FROM container ORDER BY engine, name"))) {
+            "FROM container "
+            "ORDER BY engine, name"))) {
         m_error = query.lastError().text();
         return list;
     }
@@ -598,7 +603,7 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
     m_error.clear();
 
     if (!ensureOpen()) {
-        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        m_error = QStringLiteral("Нет подключения к SQLite.");
         return false;
     }
 
@@ -610,7 +615,6 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
         return false;
     }
 
-    // UPSERT по container_id: не стираем привязки к скриптам/группам при опросе.
     QSqlQuery insert(db);
     if (!insert.prepare(QStringLiteral(
             "INSERT INTO container "
@@ -642,7 +646,6 @@ bool dbWorker::syncContainers(const QVector<ContainerInfo> &containers)
         }
     }
 
-    // Удалить контейнеры, исчезнувшие из docker/podman; привязки каскадно.
     QSqlQuery remove(db);
     if (containers.isEmpty()) {
         if (!remove.exec(QStringLiteral("DELETE FROM container"))) {
@@ -692,7 +695,7 @@ bool dbWorker::attachScriptGroup(const QString &containerId, int groupId)
     }
 
     if (!ensureOpen()) {
-        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        m_error = QStringLiteral("Нет подключения к SQLite.");
         return false;
     }
 
@@ -717,7 +720,7 @@ bool dbWorker::detachScriptGroup(const QString &containerId, int groupId)
     m_error.clear();
 
     if (!ensureOpen()) {
-        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        m_error = QStringLiteral("Нет подключения к SQLite.");
         return false;
     }
 
@@ -910,7 +913,7 @@ bool dbWorker::saveScriptLog(int scriptId, const QString &logPath)
     }
 
     if (!ensureOpen()) {
-        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        m_error = QStringLiteral("Нет подключения к SQLite.");
         return false;
     }
 
@@ -987,26 +990,447 @@ bool dbWorker::verifySchema()
         QStringLiteral("container"),
         QStringLiteral("container_script_group"),
         QStringLiteral("container_script_link"),
-        QStringLiteral("logs")
+        QStringLiteral("logs"),
+        QStringLiteral("service_group"),
+        QStringLiteral("service_group_member")
     };
 
-    QSqlQuery query(m_session->database());
-    query.prepare(QStringLiteral(
-        "SELECT to_regclass(:table_name) IS NOT NULL"));
+    QSqlDatabase &db = m_session->database();
 
-    for (const QString &table : requiredTables) {
-        query.bindValue(QStringLiteral(":table_name"), table);
-        if (!query.exec()) {
-            m_error = query.lastError().text();
-            return false;
+    auto allTablesExist = [&db, &requiredTables](QString *missingTable, QString *errorOut) -> bool {
+        QSqlQuery query(db);
+        query.prepare(QStringLiteral(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :table_name LIMIT 1"));
+        for (const QString &table : requiredTables) {
+            query.bindValue(QStringLiteral(":table_name"), table);
+            if (!query.exec()) {
+                if (errorOut)
+                    *errorOut = query.lastError().text();
+                return false;
+            }
+            if (!query.next()) {
+                if (missingTable)
+                    *missingTable = table;
+                return false;
+            }
         }
-        if (!query.next() || !query.value(0).toBool()) {
-            m_error = QStringLiteral(
-                "Таблица %1 не найдена. Пересоздайте БД из db_shema/lastddl_v2.sql.")
-                .arg(table);
+        return true;
+    };
+
+    QString missingTable;
+    QString checkError;
+    if (allTablesExist(&missingTable, &checkError))
+        return true;
+
+    if (!checkError.isEmpty()) {
+        m_error = checkError;
+        return false;
+    }
+
+    static const QStringList schemaStatements = {
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS script_group ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "name TEXT NOT NULL, "
+            "work_directory TEXT, "
+            "description TEXT, "
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS bash_script ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "group_id INTEGER, "
+            "name TEXT NOT NULL, "
+            "file_path TEXT NOT NULL, "
+            "description TEXT, "
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+            "FOREIGN KEY (group_id) REFERENCES script_group (id) ON DELETE SET NULL)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS bash_script_group_idx "
+            "ON bash_script (group_id)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS service ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "system_name TEXT NOT NULL UNIQUE, "
+            "name TEXT, "
+            "status TEXT, "
+            "load_state TEXT, "
+            "unit_file_state TEXT, "
+            "main_pid INTEGER, "
+            "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS service_status_change ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "service_id INTEGER NOT NULL, "
+            "previous_status TEXT NOT NULL, "
+            "new_status TEXT NOT NULL, "
+            "changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+            "FOREIGN KEY (service_id) REFERENCES service (id) ON DELETE CASCADE)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS service_status_change_service_idx "
+            "ON service_status_change (service_id, changed_at DESC)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS container ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "container_id TEXT NOT NULL UNIQUE, "
+            "name TEXT NOT NULL, "
+            "image TEXT, "
+            "engine TEXT, "
+            "state TEXT, "
+            "status TEXT, "
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS container_engine_idx "
+            "ON container (engine)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS container_state_idx "
+            "ON container (state)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS container_status_change ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "container_id INTEGER NOT NULL, "
+            "previous_status TEXT NOT NULL, "
+            "new_status TEXT NOT NULL, "
+            "changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+            "FOREIGN KEY (container_id) REFERENCES container (id) ON DELETE CASCADE)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS container_status_change_container_idx "
+            "ON container_status_change (container_id, changed_at DESC)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS container_script_group ("
+            "container_id TEXT NOT NULL, "
+            "group_id INTEGER NOT NULL, "
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+            "PRIMARY KEY (container_id, group_id), "
+            "FOREIGN KEY (container_id) REFERENCES container (container_id) ON DELETE CASCADE, "
+            "FOREIGN KEY (group_id) REFERENCES script_group (id) ON DELETE CASCADE)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS container_script_group_group_idx "
+            "ON container_script_group (group_id)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS container_script_link ("
+            "container_id TEXT NOT NULL, "
+            "bash_script_id INTEGER NOT NULL, "
+            "container_script_path TEXT NOT NULL, "
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+            "PRIMARY KEY (container_id, bash_script_id), "
+            "FOREIGN KEY (container_id) REFERENCES container (container_id) ON DELETE CASCADE, "
+            "FOREIGN KEY (bash_script_id) REFERENCES bash_script (id) ON DELETE CASCADE)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS container_script_link_script_idx "
+            "ON container_script_link (bash_script_id)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS logs ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "bash_script_id INTEGER NOT NULL, "
+            "log_path TEXT NOT NULL, "
+            "logged_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+            "FOREIGN KEY (bash_script_id) REFERENCES bash_script (id) ON DELETE CASCADE)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS logs_bash_script_idx "
+            "ON logs (bash_script_id, logged_at DESC)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS service_group ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "name TEXT NOT NULL, "
+            "description TEXT, "
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS service_group_member ("
+            "group_id INTEGER NOT NULL, "
+            "service_system_name TEXT NOT NULL, "
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+            "PRIMARY KEY (group_id, service_system_name), "
+            "FOREIGN KEY (group_id) REFERENCES service_group (id) ON DELETE CASCADE)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS service_group_member_service_idx "
+            "ON service_group_member (service_system_name)")
+    };
+
+    DatabaseTransaction transaction(db);
+    if (!transaction.begin()) {
+        m_error = QStringLiteral("Не удалось начать транзакцию инициализации БД: %1")
+                      .arg(transaction.lastError());
+        return false;
+    }
+
+    QSqlQuery ddlQuery(db);
+    for (const QString &statement : schemaStatements) {
+        if (!ddlQuery.exec(statement)) {
+            m_error = ddlQuery.lastError().text();
+            transaction.rollback();
             return false;
         }
     }
 
+    if (!transaction.commit()) {
+        m_error = QStringLiteral("Не удалось зафиксировать схему БД: %1")
+                      .arg(transaction.lastError());
+        return false;
+    }
+
+    missingTable.clear();
+    checkError.clear();
+    if (!allTablesExist(&missingTable, &checkError)) {
+        m_error = !checkError.isEmpty()
+            ? checkError
+            : QStringLiteral("Таблица %1 не найдена после инициализации SQLite.")
+                  .arg(missingTable);
+        return false;
+    }
+
     return true;
+}
+
+
+QVariantList dbWorker::loadServiceGroups()
+{
+    QVariantList groups;
+    m_error.clear();
+
+    if (!ensureOpen())
+        return groups;
+
+    QSqlDatabase &db = m_session->database();
+    QSqlQuery groupQuery(db);
+    if (!groupQuery.exec(QStringLiteral(
+            "SELECT id, name, description "
+            "FROM service_group "
+            "ORDER BY name ASC, id ASC"))) {
+        m_error = groupQuery.lastError().text();
+        return groups;
+    }
+
+    QSqlQuery memberQuery(db);
+    memberQuery.prepare(QStringLiteral(
+        "SELECT m.service_system_name, "
+        "       COALESCE(s.name, ''), "
+        "       COALESCE(s.status, ''), "
+        "       COALESCE(s.load_state, ''), "
+        "       COALESCE(s.unit_file_state, ''), "
+        "       COALESCE(s.main_pid, 0) "
+        "FROM service_group_member m "
+        "LEFT JOIN service s ON s.system_name = m.service_system_name "
+        "WHERE m.group_id = :group_id "
+        "ORDER BY m.service_system_name ASC"));
+
+    while (groupQuery.next()) {
+        const int groupId = groupQuery.value(0).toInt();
+
+        QVariantList members;
+        int activeCount = 0;
+        int failedCount = 0;
+
+        memberQuery.bindValue(QStringLiteral(":group_id"), groupId);
+        if (!memberQuery.exec()) {
+            m_error = memberQuery.lastError().text();
+            return groups;
+        }
+
+        while (memberQuery.next()) {
+            const QString unitName = memberQuery.value(0).toString();
+            const ServiceState st = serviceFromDatabase(
+                unitName,
+                memberQuery.value(1).toString(),
+                memberQuery.value(2).toString(),
+                memberQuery.value(3).toString(),
+                memberQuery.value(4).toString(),
+                memberQuery.value(5).toInt());
+
+            if (st.activeState == QLatin1String("active"))
+                ++activeCount;
+            else if (st.activeState == QLatin1String("failed"))
+                ++failedCount;
+
+            QVariantMap memberMap;
+            memberMap.insert(QStringLiteral("unitName"), st.unitName);
+            memberMap.insert(QStringLiteral("description"), st.description);
+            memberMap.insert(QStringLiteral("activeState"), st.activeState);
+            memberMap.insert(QStringLiteral("subState"), st.subState);
+            memberMap.insert(QStringLiteral("unitFileState"), st.unitFileState);
+            memberMap.insert(QStringLiteral("loadState"), st.loadState);
+            memberMap.insert(QStringLiteral("canStart"), st.canStart);
+            memberMap.insert(QStringLiteral("canStop"), st.canStop);
+            memberMap.insert(QStringLiteral("canReload"), st.canReload);
+            members.append(memberMap);
+        }
+
+        QVariantMap groupMap;
+        groupMap.insert(QStringLiteral("id"), groupId);
+        groupMap.insert(QStringLiteral("name"), groupQuery.value(1).toString());
+        groupMap.insert(QStringLiteral("description"), groupQuery.value(2).toString());
+        groupMap.insert(QStringLiteral("serviceCount"), members.size());
+        groupMap.insert(QStringLiteral("activeCount"), activeCount);
+        groupMap.insert(QStringLiteral("failedCount"), failedCount);
+        groupMap.insert(QStringLiteral("members"), members);
+        groups.append(groupMap);
+    }
+
+    return groups;
+}
+
+int dbWorker::createServiceGroup(const QString &name, const QString &description)
+{
+    m_error.clear();
+
+    if (!ensureOpen())
+        return -1;
+
+    const QString trimmedName = name.trimmed();
+    if (trimmedName.isEmpty()) {
+        m_error = QStringLiteral("Название группы не может быть пустым.");
+        return -1;
+    }
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "INSERT INTO service_group (name, description) "
+        "VALUES (:name, :description) "
+        "RETURNING id"));
+    query.bindValue(QStringLiteral(":name"), shortened(trimmedName, maximumNameLength));
+    query.bindValue(QStringLiteral(":description"),
+                    shortened(description.trimmed(), maximumDescriptionLength));
+
+    if (!query.exec() || !query.next()) {
+        m_error = query.lastError().text();
+        return -1;
+    }
+
+    return query.value(0).toInt();
+}
+
+bool dbWorker::removeServiceGroup(int groupId)
+{
+    m_error.clear();
+
+    if (groupId <= 0)
+        return false;
+    if (!ensureOpen())
+        return false;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral("DELETE FROM service_group WHERE id = :id"));
+    query.bindValue(QStringLiteral(":id"), groupId);
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+
+    return true;
+}
+
+bool dbWorker::addServiceToGroup(int groupId, const QString &unitName)
+{
+    m_error.clear();
+
+    if (groupId <= 0 || unitName.trimmed().isEmpty())
+        return false;
+    if (!ensureOpen())
+        return false;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "INSERT INTO service_group_member (group_id, service_system_name) "
+        "VALUES (:group_id, :unit_name) "
+        "ON CONFLICT (group_id, service_system_name) DO NOTHING"));
+    query.bindValue(QStringLiteral(":group_id"), groupId);
+    query.bindValue(QStringLiteral(":unit_name"),
+                    shortened(unitName.trimmed(), maximumUnitNameLength));
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+
+    return true;
+}
+
+bool dbWorker::removeServiceFromGroup(int groupId, const QString &unitName)
+{
+    m_error.clear();
+
+    if (groupId <= 0 || unitName.trimmed().isEmpty())
+        return false;
+    if (!ensureOpen())
+        return false;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "DELETE FROM service_group_member "
+        "WHERE group_id = :group_id AND service_system_name = :unit_name"));
+    query.bindValue(QStringLiteral(":group_id"), groupId);
+    query.bindValue(QStringLiteral(":unit_name"),
+                    shortened(unitName.trimmed(), maximumUnitNameLength));
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return false;
+    }
+
+    return true;
+}
+
+QStringList dbWorker::loadServiceGroupMembers(int groupId)
+{
+    QStringList members;
+    m_error.clear();
+
+    if (groupId <= 0)
+        return members;
+    if (!ensureOpen())
+        return members;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "SELECT service_system_name "
+        "FROM service_group_member "
+        "WHERE group_id = :group_id "
+        "ORDER BY service_system_name ASC"));
+    query.bindValue(QStringLiteral(":group_id"), groupId);
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return members;
+    }
+
+    while (query.next())
+        members.append(query.value(0).toString());
+
+    return members;
+}
+
+QVariantList dbWorker::loadGroupsForService(const QString &unitName)
+{
+    QVariantList result;
+    m_error.clear();
+
+    if (unitName.trimmed().isEmpty())
+        return result;
+    if (!ensureOpen())
+        return result;
+
+    QSqlQuery query(m_session->database());
+    query.prepare(QStringLiteral(
+        "SELECT g.id, g.name, "
+        "       EXISTS(SELECT 1 FROM service_group_member m "
+        "              WHERE m.group_id = g.id AND m.service_system_name = :unit_name) AS is_member "
+        "FROM service_group g "
+        "ORDER BY g.name ASC, g.id ASC"));
+    query.bindValue(QStringLiteral(":unit_name"),
+                    shortened(unitName.trimmed(), maximumUnitNameLength));
+
+    if (!query.exec()) {
+        m_error = query.lastError().text();
+        return result;
+    }
+
+    while (query.next()) {
+        QVariantMap map;
+        map.insert(QStringLiteral("id"), query.value(0).toInt());
+        map.insert(QStringLiteral("name"), query.value(1).toString());
+        map.insert(QStringLiteral("isMember"), query.value(2).toBool());
+        result.append(map);
+    }
+
+    return result;
 }

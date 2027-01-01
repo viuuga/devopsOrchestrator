@@ -27,6 +27,7 @@ class ServiceManager : public QObject
     Q_OBJECT
 
     Q_PROPERTY(QAbstractItemModel *services READ services CONSTANT)
+    Q_PROPERTY(QVariantList serviceGroups READ serviceGroups NOTIFY serviceGroupsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool refreshing READ refreshing NOTIFY refreshingChanged)
     Q_PROPERTY(bool databaseAvailable READ databaseAvailable NOTIFY databaseChanged)
@@ -82,6 +83,17 @@ public:
     Q_INVOKABLE QVariantList historyForService(const QString &unitName);
     Q_INVOKABLE QVariantMap serviceInfo(const QString &unitName) const;
 
+    // -------- Группы служб --------
+    QVariantList serviceGroups() const;
+    Q_INVOKABLE void reloadServiceGroups();
+    Q_INVOKABLE int createServiceGroup(const QString &name,
+                                       const QString &description = QString());
+    Q_INVOKABLE bool removeServiceGroup(int groupId);
+    Q_INVOKABLE bool addServiceToGroup(int groupId, const QString &unitName);
+    Q_INVOKABLE bool removeServiceFromGroup(int groupId, const QString &unitName);
+    Q_INVOKABLE QVariantList groupsForService(const QString &unitName);
+    Q_INVOKABLE void performGroupAction(int groupId, const QString &action);
+
 signals:
     void busyChanged();
     void refreshingChanged();
@@ -91,6 +103,7 @@ signals:
     void searchTextChanged();
     void stateFilterChanged();
     void servicesUpdated();
+    void serviceGroupsChanged();
     void actionFinished(const QString &unitName, const QString &action,
                         bool success, const QString &message);
 
@@ -137,4 +150,5 @@ private:
 
     QString m_actionInProgress;
     QString m_lastError;
+    QVariantList m_serviceGroups;
 };

@@ -108,6 +108,10 @@ qt_add_resources(appproject_1 "app"
         qml/Services/NotificationBanner.qml
         qml/Services/ServiceInfoCard.qml
         qml/Services/ServiceHistoryList.qml
+        qml/Services/ServiceGroupListPanel.qml
+        qml/Services/ServiceGroupDetailsPanel.qml
+        qml/Services/CreateServiceGroupDialog.qml
+        qml/Services/AddServicesToGroupDialog.qml
 
         qml/Scripts/GroupListPanel.qml
         qml/Scripts/ScriptListPanel.qml

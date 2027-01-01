@@ -3,7 +3,7 @@
 #include <QSqlDatabase>
 #include <QString>
 
-// Одно именованное подключение к PostgreSQL через драйвер QPSQL.
+// Одно именованное подключение к локальной БД SQLite через драйвер QSQLITE.
 //
 // Важное правило: сессия должна открываться и использоваться только в том
 // потоке, в котором был вызван open(). Соединение не разделяется между
@@ -13,9 +13,7 @@ public:
     DatabaseSession();
     ~DatabaseSession();
 
-    bool open(const QString &host, int port, const QString &databaseName,
-              const QString &user, const QString &password,
-              int connectTimeoutMs);
+    bool open(const QString &databasePath, int busyTimeoutMs = 5000);
     void close();
 
     bool isOpen() const;

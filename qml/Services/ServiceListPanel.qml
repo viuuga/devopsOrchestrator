@@ -116,8 +116,8 @@ Rectangle {
         visible: serviceList.count === 0
         text: !serviceManager.databaseAvailable
               ? (serviceManager.databaseError.length > 0
-                 ? "Нет подключения к PostgreSQL: " + serviceManager.databaseError
-                 : "Нет подключения к PostgreSQL.")
+                 ? "Нет подключения к SQLite: " + serviceManager.databaseError
+                 : "Нет подключения к SQLite.")
               : (serviceManager.lastError.length > 0
                  ? serviceManager.lastError
                  : (serviceManager.searchText.length > 0

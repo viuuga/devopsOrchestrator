@@ -9,12 +9,10 @@
 // Единственное место, где происходит чтение настроек — здесь, поэтому остальной
 // код не размазан по вызовам qgetenv / QSettings.
 struct DatabaseConfig {
-    QString host = QStringLiteral("localhost");
-    int port = 5432;
-    QString name = QStringLiteral("project_1");
-    QString user = QStringLiteral("postgres");
-    QString password;
-    int connectTimeoutMs = 3000;
+    // Путь к локальному файлу SQLite. Если пустой, используется
+    // QStandardPaths::AppDataLocation + "/devops_orchestrator.db".
+    QString path;
+    int busyTimeoutMs = 5000;    // ожидание при блокировке файла SQLite (мс)
     int retryIntervalMs = 30000; // миллисекунды между попытками переподключения
 };
 
