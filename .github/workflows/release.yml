@@ -102,4 +102,4 @@ jobs:
             **OS dependencies:**
             - `systemd` and `sudo` (for Linux service management)
             - Optional: `docker` and/or `podman` (for container management)
-            - No PostgreSQL required — an embedded SQLite database is created automatically on first launch.
+            - Local SQLite database is created automatically on first launch.

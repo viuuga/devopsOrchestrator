@@ -4,11 +4,7 @@
 
 ---
 
-## English
-
 **DevOps Orchestrator** is a lightweight desktop application built with **Qt 6 / QML (C++)** for managing Linux `systemd` services, Bash scripts, and Docker/Podman containers from a single interface.
-
-It uses an embedded **SQLite** database (`QSQLITE`) that starts automatically with the app — no external database server or manual schema setup required.
 
 ### Features
 
@@ -61,11 +57,7 @@ cmake --build build -j4
 
 ---
 
-## Русский
-
 **DevOps Orchestrator** — лёгкое десктопное приложение на **Qt 6 / QML (C++)** для управления службами `systemd`, Bash-скриптами и контейнерами Docker/Podman из единого интерфейса.
-
-В качестве хранилища используется встраиваемая база данных **SQLite** (`QSQLITE`), которая создаётся и запускается вместе с приложением — отдельный сервер БД и ручное создание таблиц не требуются.
 
 ### Возможности
 
