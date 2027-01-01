@@ -99,6 +99,14 @@ public:
     Q_INVOKABLE void runContainerScript(const QString &containerId,
                                         const QString &containerPath);
 
+    // ---- Интерактивное файловое дерево контейнера ----
+    Q_INVOKABLE void listDirectory(const QString &containerId, const QString &path);
+    Q_INVOKABLE void readFileInContainer(const QString &containerId, const QString &filePath);
+    Q_INVOKABLE void writeFileInContainer(const QString &containerId, const QString &filePath,
+                                          const QString &content);
+    Q_INVOKABLE void createDirectoryInContainer(const QString &containerId, const QString &dirPath);
+    Q_INVOKABLE void deleteEntryInContainer(const QString &containerId, const QString &path);
+
 signals:
     void containersChanged();
     void scriptGroupsChanged();
@@ -114,7 +122,17 @@ signals:
     void containerCreated(bool success, const QString &message);
     void scriptExistenceChecked(const QString &requestId, bool exists, const QString &message);
     void scriptCopied(bool success, const QString &message);
+    void containerScriptStarted(const QString &containerPath);
+    void containerScriptOutput(const QString &stream, const QString &chunk);
     void containerScriptFinished(bool success, const QString &message, const QString &output);
+
+    void directoryListed(bool success, const QString &path,
+                         const QVariantList &entries, const QString &error);
+    void fileRead(bool success, const QString &filePath,
+                  const QString &content, const QString &error);
+    void fileWritten(bool success, const QString &filePath, const QString &error);
+    void entryCreated(bool success, const QString &path, const QString &error);
+    void entryDeleted(bool success, const QString &path, const QString &error);
 
     // В фоновый поток.
     void pollRequested();
@@ -132,6 +150,16 @@ signals:
                              const QString &hostPath, const QString &containerPath);
     void runContainerScriptRequested(const QString &engine, const QString &identifier,
                                      const QString &containerPath);
+    void listDirectoryRequested(const QString &engine, const QString &identifier,
+                                const QString &path);
+    void readFileRequested(const QString &engine, const QString &identifier,
+                           const QString &filePath);
+    void writeFileRequested(const QString &engine, const QString &identifier,
+                            const QString &filePath, const QString &content);
+    void createDirectoryRequested(const QString &engine, const QString &identifier,
+                                  const QString &dirPath);
+    void deleteEntryRequested(const QString &engine, const QString &identifier,
+                              const QString &path);
 
 private slots:
     void onContainersPolled(QVector<ContainerInfo> containers,

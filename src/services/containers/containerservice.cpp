@@ -1,5 +1,6 @@
 #include "services/containers/containerservice.h"
 
+#include <QFileInfo>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -64,12 +65,38 @@ ContainerService::ContainerService(QObject *parent)
             m_scriptWorker, &ContainerScriptWorker::copyScriptToContainer);
     connect(this, &ContainerService::runContainerScriptRequested,
             m_scriptWorker, &ContainerScriptWorker::runContainerScript);
+    connect(this, &ContainerService::listDirectoryRequested,
+            m_scriptWorker, &ContainerScriptWorker::listDirectory);
+    connect(this, &ContainerService::readFileRequested,
+            m_scriptWorker, &ContainerScriptWorker::readFileInContainer);
+    connect(this, &ContainerService::writeFileRequested,
+            m_scriptWorker, &ContainerScriptWorker::writeFileInContainer);
+    connect(this, &ContainerService::createDirectoryRequested,
+            m_scriptWorker, &ContainerScriptWorker::createDirectoryInContainer);
+    connect(this, &ContainerService::deleteEntryRequested,
+            m_scriptWorker, &ContainerScriptWorker::deleteEntryInContainer);
+
     connect(m_scriptWorker, &ContainerScriptWorker::scriptExistenceChecked,
             this, &ContainerService::onScriptExistenceChecked);
     connect(m_scriptWorker, &ContainerScriptWorker::scriptCopied,
             this, &ContainerService::onScriptCopied);
+    connect(m_scriptWorker, &ContainerScriptWorker::containerScriptStarted,
+            this, &ContainerService::containerScriptStarted);
+    connect(m_scriptWorker, &ContainerScriptWorker::containerScriptOutput,
+            this, &ContainerService::containerScriptOutput);
     connect(m_scriptWorker, &ContainerScriptWorker::containerScriptFinished,
             this, &ContainerService::onContainerScriptFinished);
+
+    connect(m_scriptWorker, &ContainerScriptWorker::directoryListed,
+            this, &ContainerService::directoryListed);
+    connect(m_scriptWorker, &ContainerScriptWorker::fileRead,
+            this, &ContainerService::fileRead);
+    connect(m_scriptWorker, &ContainerScriptWorker::fileWritten,
+            this, &ContainerService::fileWritten);
+    connect(m_scriptWorker, &ContainerScriptWorker::entryCreated,
+            this, &ContainerService::entryCreated);
+    connect(m_scriptWorker, &ContainerScriptWorker::entryDeleted,
+            this, &ContainerService::entryDeleted);
 
     m_workerThread.start();
 
@@ -491,11 +518,30 @@ bool ContainerService::attachScriptToContainer(const QString &containerId, int s
         updateDatabaseState();
         return false;
     }
-    if (!m_db.attachScriptToContainer(containerId, scriptId, containerScriptPath)) {
+
+    QString hostPath;
+    for (const QVariant &v : m_allScripts) {
+        const QVariantMap m = v.toMap();
+        if (m.value(QStringLiteral("id")).toInt() == scriptId) {
+            hostPath = m.value(QStringLiteral("filePath")).toString();
+            break;
+        }
+    }
+
+    QString resolvedPath = containerScriptPath.trimmed();
+    if (resolvedPath.endsWith(QLatin1Char('/')) && !hostPath.isEmpty())
+        resolvedPath += QFileInfo(hostPath).fileName();
+
+    if (!m_db.attachScriptToContainer(containerId, scriptId, resolvedPath)) {
         setLastError(m_db.lastError());
         return false;
     }
+
     setLastError(QString());
+    // Автоматически копируем скрипт в указанную директорию контейнера.
+    if (!hostPath.isEmpty())
+        copyScriptToContainer(containerId, hostPath, resolvedPath);
+
     refresh(); // перечитать привязки; rebuildContainers обновит m_containerScripts
     return true;
 }
@@ -585,6 +631,87 @@ void ContainerService::runContainerScript(const QString &containerId,
         return;
     }
     emit runContainerScriptRequested(engine, identifier, containerPath);
+}
+
+void ContainerService::listDirectory(const QString &containerId, const QString &path)
+{
+    if (!CommandRunner::credentialsReady()) {
+        emit directoryListed(false, path, {}, tr("Требуется пароль sudo."));
+        return;
+    }
+    QString engine;
+    QString identifier;
+    QString errorMessage;
+    if (!resolveContainer(containerId, engine, identifier, errorMessage)) {
+        emit directoryListed(false, path, {}, errorMessage);
+        return;
+    }
+    emit listDirectoryRequested(engine, identifier, path);
+}
+
+void ContainerService::readFileInContainer(const QString &containerId, const QString &filePath)
+{
+    if (!CommandRunner::credentialsReady()) {
+        emit fileRead(false, filePath, QString(), tr("Требуется пароль sudo."));
+        return;
+    }
+    QString engine;
+    QString identifier;
+    QString errorMessage;
+    if (!resolveContainer(containerId, engine, identifier, errorMessage)) {
+        emit fileRead(false, filePath, QString(), errorMessage);
+        return;
+    }
+    emit readFileRequested(engine, identifier, filePath);
+}
+
+void ContainerService::writeFileInContainer(const QString &containerId, const QString &filePath,
+                                            const QString &content)
+{
+    if (!CommandRunner::credentialsReady()) {
+        emit fileWritten(false, filePath, tr("Требуется пароль sudo."));
+        return;
+    }
+    QString engine;
+    QString identifier;
+    QString errorMessage;
+    if (!resolveContainer(containerId, engine, identifier, errorMessage)) {
+        emit fileWritten(false, filePath, errorMessage);
+        return;
+    }
+    emit writeFileRequested(engine, identifier, filePath, content);
+}
+
+void ContainerService::createDirectoryInContainer(const QString &containerId, const QString &dirPath)
+{
+    if (!CommandRunner::credentialsReady()) {
+        emit entryCreated(false, dirPath, tr("Требуется пароль sudo."));
+        return;
+    }
+    QString engine;
+    QString identifier;
+    QString errorMessage;
+    if (!resolveContainer(containerId, engine, identifier, errorMessage)) {
+        emit entryCreated(false, dirPath, errorMessage);
+        return;
+    }
+    emit createDirectoryRequested(engine, identifier, dirPath);
+}
+
+void ContainerService::deleteEntryInContainer(const QString &containerId, const QString &path)
+{
+    if (!CommandRunner::credentialsReady()) {
+        emit entryDeleted(false, path, tr("Требуется пароль sudo."));
+        return;
+    }
+    QString engine;
+    QString identifier;
+    QString errorMessage;
+    if (!resolveContainer(containerId, engine, identifier, errorMessage)) {
+        emit entryDeleted(false, path, errorMessage);
+        return;
+    }
+    emit deleteEntryRequested(engine, identifier, path);
 }
 
 QVariantList ContainerService::attachedScriptGroups(const QString &containerId) const

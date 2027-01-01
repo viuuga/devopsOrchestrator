@@ -24,6 +24,11 @@ Item {
 
     signal backRequested()
 
+    property string activeTab: "scripts" // "scripts" | "files"
+    property string runningScriptPath: ""
+    property string scriptRunStatus: ""
+    property bool scriptRunIsError: false
+    property bool scriptRunning: false
     property var containerScriptsList: []
     property int attachScriptId: 0
     property string attachContainerPath: "/workspace/script.sh"
@@ -89,9 +94,37 @@ Item {
                 Qt.callLater(containerDetailsPage.reloadScripts)
         }
 
+        function onContainerScriptStarted(containerPath) {
+            containerDetailsPage.runningScriptPath = containerPath
+            containerDetailsPage.scriptRunning = true
+            containerDetailsPage.scriptRunIsError = false
+            containerDetailsPage.scriptRunStatus = "Выполняется: " + containerPath
+            containerDetailsPage.containerScriptOutput = ">>> Запуск " + containerPath + "\n"
+        }
+
+        function onContainerScriptOutput(stream, chunk) {
+            if (stream === "stderr")
+                containerDetailsPage.containerScriptOutput += "[stderr] " + chunk
+            else
+                containerDetailsPage.containerScriptOutput += chunk
+            Qt.callLater(function () {
+                if (sharedLogFlick.contentHeight > sharedLogFlick.height)
+                    sharedLogFlick.contentY = sharedLogFlick.contentHeight - sharedLogFlick.height
+            })
+        }
+
         function onContainerScriptFinished(success, message, output) {
-            containerDetailsPage.containerScriptOutput = output
+            containerDetailsPage.scriptRunning = false
+            containerDetailsPage.scriptRunIsError = !success
+            containerDetailsPage.scriptRunStatus = message
+            if (containerDetailsPage.containerScriptOutput.length === 0 && output.length > 0)
+                containerDetailsPage.containerScriptOutput = output
+            containerDetailsPage.containerScriptOutput += "\n>>> " + message + "\n"
             containerDetailsPage.notify(message, !success)
+            Qt.callLater(function () {
+                if (sharedLogFlick.contentHeight > sharedLogFlick.height)
+                    sharedLogFlick.contentY = sharedLogFlick.contentHeight - sharedLogFlick.height
+            })
         }
 
         function onLastErrorChanged() {
@@ -153,16 +186,47 @@ Item {
         }
     }
 
-    Flickable {
+    // Переключатель режимов: «Скрипты» и интерактивное «Файловое дерево».
+    Row {
+        id: tabBar
+
         anchors {
             top: toolbar.bottom
-            topMargin: 12
+            topMargin: 10
+            left: parent.left
+            leftMargin: SizeConsts.pageMargin
+        }
+        spacing: 8
+
+        ActionButton {
+            compact: true
+            primary: containerDetailsPage.activeTab === "scripts"
+            text: "Скрипты"
+            onClicked: containerDetailsPage.activeTab = "scripts"
+        }
+
+        ActionButton {
+            compact: true
+            primary: containerDetailsPage.activeTab === "files"
+            text: "Файловое дерево"
+            onClicked: containerDetailsPage.activeTab = "files"
+        }
+    }
+
+    Flickable {
+        id: scriptsTab
+
+        visible: containerDetailsPage.activeTab === "scripts"
+
+        anchors {
+            top: tabBar.bottom
+            topMargin: 10
             left: parent.left
             right: parent.right
-            bottom: parent.bottom
+            bottom: sharedLogPanel.visible ? sharedLogPanel.top : parent.bottom
+            bottomMargin: sharedLogPanel.visible ? 10 : SizeConsts.pageMargin
             leftMargin: SizeConsts.pageMargin
             rightMargin: SizeConsts.pageMargin
-            bottomMargin: SizeConsts.pageMargin
         }
         clip: true
         contentWidth: width - 12
@@ -500,36 +564,152 @@ Item {
                 color: Colors.inactiveColor
                 font.pixelSize: 10
             }
+        }
+    }
 
-            // Лог запуска скрипта в контейнере
-            Rectangle {
-                width: parent.width
-                height: 160
-                visible: containerDetailsPage.containerScriptOutput.length > 0
-                color: Colors.panelColor
-                radius: SizeConsts.panelRadius
-                border.width: 1
-                border.color: Colors.panelBorderColor
-                clip: true
+    // Интерактивный обозреватель файлового дерева контейнера.
+    ContainerFileExplorer {
+        id: fileExplorer
 
-                Flickable {
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    clip: true
-                    contentWidth: width - 12
-                    contentHeight: logText.height
-                    ScrollBar.vertical: AppScrollBar {}
+        visible: containerDetailsPage.activeTab === "files"
 
-                    Text {
-                        id: logText
-                        width: parent.width
-                        text: containerDetailsPage.containerScriptOutput
-                        color: Colors.primaryTextColor
-                        font.family: "monospace"
-                        font.pixelSize: 10
-                        wrapMode: Text.Wrap
-                    }
+        anchors {
+            top: tabBar.bottom
+            topMargin: 10
+            left: parent.left
+            right: parent.right
+            bottom: sharedLogPanel.visible ? sharedLogPanel.top : parent.bottom
+            bottomMargin: sharedLogPanel.visible ? 10 : SizeConsts.pageMargin
+            leftMargin: SizeConsts.pageMargin
+            rightMargin: SizeConsts.pageMargin
+        }
+
+        containerId: containerDetailsPage.containerId
+        containerRunning: containerDetailsPage.containerState === "running"
+
+        onRunScriptRequested: function (containerPath) {
+            containerService.runContainerScript(containerDetailsPage.containerId, containerPath)
+        }
+        onNotifyRequested: function (message, isError) {
+            containerDetailsPage.notify(message, isError)
+        }
+    }
+
+    // Общий журнал потоковых логов запуска скрипта в контейнере (виден на обеих вкладках).
+    Rectangle {
+        id: sharedLogPanel
+
+        visible: containerDetailsPage.scriptRunning
+                 || containerDetailsPage.containerScriptOutput.length > 0
+
+        anchors {
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+            leftMargin: SizeConsts.pageMargin
+            rightMargin: SizeConsts.pageMargin
+            bottomMargin: SizeConsts.pageMargin
+        }
+        height: 190
+        color: Colors.panelColor
+        radius: SizeConsts.panelRadius
+        border.width: 1
+        border.color: containerDetailsPage.scriptRunIsError
+                      ? Colors.dangerColor
+                      : Colors.panelBorderColor
+        clip: true
+
+        Item {
+            id: sharedLogHeader
+
+            anchors {
+                top: parent.top
+                left: parent.left
+                right: parent.right
+            }
+            height: 34
+
+            Text {
+                anchors {
+                    left: parent.left
+                    leftMargin: 12
+                    right: clearLogBtn.left
+                    rightMargin: 8
+                    verticalCenter: parent.verticalCenter
                 }
+                text: containerDetailsPage.scriptRunStatus.length > 0
+                      ? ("Логи скрипта · " + containerDetailsPage.scriptRunStatus)
+                      : "Логи скрипта"
+                color: containerDetailsPage.scriptRunIsError
+                       ? Colors.dangerColor
+                       : (containerDetailsPage.scriptRunning
+                          ? Colors.accentColor
+                          : Colors.primaryTextColor)
+                font.pixelSize: 11
+                font.bold: true
+                elide: Text.ElideRight
+            }
+
+            ActionButton {
+                id: clearLogBtn
+
+                anchors {
+                    right: parent.right
+                    rightMargin: 8
+                    verticalCenter: parent.verticalCenter
+                }
+                compact: true
+                height: 24
+                text: "Очистить"
+                enabled: !containerDetailsPage.scriptRunning
+                onClicked: {
+                    containerDetailsPage.containerScriptOutput = ""
+                    containerDetailsPage.scriptRunStatus = ""
+                    containerDetailsPage.scriptRunIsError = false
+                }
+            }
+        }
+
+        Rectangle {
+            id: sharedLogDivider
+
+            anchors {
+                top: sharedLogHeader.bottom
+                left: parent.left
+                right: parent.right
+            }
+            height: 1
+            color: Colors.panelBorderColor
+        }
+
+        Flickable {
+            id: sharedLogFlick
+
+            anchors {
+                top: sharedLogDivider.bottom
+                left: parent.left
+                right: parent.right
+                bottom: parent.bottom
+                margins: 8
+            }
+            clip: true
+            contentWidth: width - 14
+            contentHeight: Math.max(height, sharedLogText.contentHeight)
+            ScrollBar.vertical: AppScrollBar {}
+
+            TextEdit {
+                id: sharedLogText
+
+                width: sharedLogFlick.width - 14
+                readOnly: true
+                selectByMouse: true
+                text: containerDetailsPage.containerScriptOutput
+                color: Colors.primaryTextColor
+                selectionColor: Colors.accentColor
+                selectedTextColor: Colors.buttonTextColor
+                font.family: "monospace"
+                font.pixelSize: 11
+                wrapMode: TextEdit.Wrap
             }
         }
     }

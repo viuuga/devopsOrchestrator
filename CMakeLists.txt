@@ -124,6 +124,7 @@ qt_add_resources(appproject_1 "app"
         qml/Containers/ContainerDelegate.qml
         qml/Containers/CreateContainerDialog.qml
         qml/Containers/ContainerDetailsPage.qml
+        qml/Containers/ContainerFileExplorer.qml
 
         qml/Pages/HomePage.qml
         qml/Pages/ServicesPage.qml
