@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QStandardPaths>
 #include <limits>
 #include <QMetaObject>
 #include <QFile>
@@ -44,9 +45,14 @@ ScriptService::ScriptService(QObject *parent)
         m_scriptDir = QDir::cleanPath(configured);
     } else {
         const QString projectDir = QString::fromUtf8(DEVOPS_PROJECT_DIR);
-        const QString root = projectDir.isEmpty()
-            ? QCoreApplication::applicationDirPath()
-            : projectDir;
+        QString root;
+        if (!projectDir.isEmpty() && QDir(projectDir).exists()) {
+            root = projectDir;
+        } else {
+            root = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+            if (root.isEmpty())
+                root = QCoreApplication::applicationDirPath();
+        }
         m_scriptDir = QDir::cleanPath(root + QLatin1Char('/') + configured);
     }
 

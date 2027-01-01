@@ -48,6 +48,7 @@ jobs:
           host: 'linux'
           target: 'desktop'
           arch: 'linux_gcc_64'
+          modules: 'qtwayland'
           cache: true
 
       - name: Configure (Release)
@@ -61,15 +62,49 @@ jobs:
 
       - name: Install and deploy Qt dependencies
         run: |
-          cmake --install build-release --prefix "${{ github.workspace }}/dist"
-          # Гарантируем наличие драйвера SQLite в релизной сборке.
-          if [ ! -f dist/plugins/sqldrivers/libqsqlite.so ]; then
-            mkdir -p dist/plugins/sqldrivers
-            cp "$Qt6_ROOT/plugins/sqldrivers/libqsqlite.so" dist/plugins/sqldrivers/
-          fi
+          DIST="${{ github.workspace }}/dist"
+          cmake --install build-release --prefix "$DIST"
+
+          # Гарантируем наличие QML-модулей (QtQuick, QtQuick.Window, Controls, Dialogs и т.д.).
+          mkdir -p "$DIST/qml" "$DIST/plugins" "$DIST/lib"
+          for mod in Qt QtQml QtQuick QtCore; do
+            if [ -d "$Qt6_ROOT/qml/$mod" ]; then
+              cp -a "$Qt6_ROOT/qml/$mod" "$DIST/qml/"
+            fi
+          done
+
+          # Гарантируем наличие библиотек Qt, нужных QML-модулям и Wayland.
+          for pat in 'libQt6*.so*' 'libicudata.so*' 'libicui18n.so*' 'libicuuc.so*'; do
+            cp -an "$Qt6_ROOT"/lib/$pat "$DIST/lib/" 2>/dev/null || true
+          done
+
+          # Гарантируем наличие плагинов SQLite, XCB и Wayland.
+          for pdir in platforms sqldrivers imageformats iconengines platforminputcontexts xcbglintegrations wayland-shell-integration wayland-graphics-integration-client wayland-decoration-client; do
+            if [ -d "$Qt6_ROOT/plugins/$pdir" ]; then
+              mkdir -p "$DIST/plugins/$pdir"
+              cp -an "$Qt6_ROOT/plugins/$pdir"/. "$DIST/plugins/$pdir/"
+            fi
+          done
+
+          # Полный qt.conf, чтобы приложение находило lib/, plugins/ и qml/ рядом с bin/.
+          cat > "$DIST/bin/qt.conf" <<'EOF'
+          [Paths]
+          Prefix = ..
+          Libraries = lib
+          Plugins = plugins
+          QmlImports = qml
+          Qml2Imports = qml
+          EOF
+
+          # Проверка наличия обязательных модулей и драйвера SQLite.
+          test -f "$DIST/plugins/sqldrivers/libqsqlite.so"
+          test -d "$DIST/qml/QtQuick/Window"
+          test -d "$DIST/qml/QtQuick/Controls"
+          test -d "$DIST/qml/QtQuick/Dialogs"
+
           # Гарантируем отсутствие личных файлов и секретов в релизном архиве.
-          rm -f dist/.env dist/*.db dist/*.db-wal dist/*.db-shm dist/*.sqlite dist/sudo_auth.dat
-          cp .env.example dist/.env.example
+          rm -f "$DIST/.env" "$DIST"/*.db "$DIST"/*.db-wal "$DIST"/*.db-shm "$DIST"/*.sqlite "$DIST/sudo_auth.dat"
+          cp .env.example "$DIST/.env.example"
 
       - name: Package archive
         run: |
