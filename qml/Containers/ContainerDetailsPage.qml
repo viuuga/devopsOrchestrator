@@ -222,7 +222,7 @@ Item {
                                     readonly property bool selected:
                                         containerDetailsPage.attachScriptId === modelData.id
 
-                                    width: ListView.view.width
+                                    width: ListView.view.width - 14
                                     height: 96
                                     radius: 8
 

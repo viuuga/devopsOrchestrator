@@ -8,9 +8,10 @@ Item {
     id: dialog
 
     property bool busy: false
+    property bool rememberPassword: false
     property string errorText: ""
 
-    signal accepted(string password)
+    signal accepted(string password, bool remember)
     signal cancelled()
 
     visible: false
@@ -24,6 +25,7 @@ Item {
     function open() {
         passwordInput.text = ""
         errorText = ""
+        rememberPassword = sudoSession.rememberPassword
         visible = true
         passwordInput.forceActiveFocus()
     }
@@ -44,7 +46,7 @@ Item {
         if (busy || passwordInput.text.length === 0)
             return
         errorText = ""
-        accepted(passwordInput.text)
+        accepted(passwordInput.text, rememberPassword)
     }
 
     Rectangle {
@@ -173,7 +175,7 @@ Item {
 
                 Text {
                     width: parent.width - 40
-                    text: "Введите пароль один раз. Он хранится только в памяти процесса до закрытия приложения и используется для команд systemctl, docker, podman и bash."
+                    text: "Введите пароль для команд systemctl, docker, podman и bash. Без галочки пароль хранится только в памяти до закрытия приложения."
                     color: Colors.secondaryTextColor
                     font.pixelSize: 12
                     lineHeight: 1.35
@@ -199,6 +201,53 @@ Item {
                         echoMode: TextInput.Password
                         placeholderText: "Введите пароль sudo..."
                         onAccepted: dialog.submit()
+                    }
+                }
+
+                // Чекбокс «Запомнить пароль».
+                Item {
+                    width: parent.width - 40
+                    height: 24
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !dialog.busy
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: dialog.rememberPassword = !dialog.rememberPassword
+                    }
+
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+
+                        Rectangle {
+                            width: 18
+                            height: 18
+                            radius: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: dialog.rememberPassword ? Colors.accentColor : "transparent"
+                            border.width: 1.5
+                            border.color: dialog.rememberPassword
+                                          ? Colors.accentColor
+                                          : Colors.secondaryTextColor
+
+                            Text {
+                                anchors.centerIn: parent
+                                visible: dialog.rememberPassword
+                                text: "✓"
+                                color: Colors.buttonTextColor
+                                font.pixelSize: 11
+                                font.bold: true
+                            }
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Запомнить пароль (в профиле пользователя)"
+                            color: Colors.primaryTextColor
+                            font.pixelSize: 12
+                        }
                     }
                 }
 

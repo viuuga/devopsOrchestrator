@@ -49,8 +49,8 @@ Rectangle {
         id: countValue
 
         anchors {
-            right: removeButton.left
-            rightMargin: 10
+            right: parent.right
+            rightMargin: 28
             bottom: parent.verticalCenter
             bottomMargin: 1
         }
@@ -112,19 +112,27 @@ Rectangle {
         id: removeButton
 
         anchors {
+            top: parent.top
+            topMargin: 6
             right: parent.right
-            rightMargin: 14
-            verticalCenter: parent.verticalCenter
+            rightMargin: 9
         }
 
         text: "×"
-        color: Colors.dangerColor
-        font.pixelSize: 16
-        visible: hoverArea.containsMouse || groupDelegate.isSelected
+        color: removeMouse.containsMouse ? Colors.dangerColor : Colors.secondaryTextColor
+        font.pixelSize: 15
+        opacity: hoverArea.containsMouse || groupDelegate.isSelected || removeMouse.containsMouse ? 1.0 : 0.35
+
+        Behavior on opacity {
+            NumberAnimation { duration: 120 }
+        }
 
         MouseArea {
+            id: removeMouse
+
             anchors.fill: parent
-            anchors.margins: -6
+            anchors.margins: -5
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
 
             onClicked: groupDelegate.removeRequested(groupDelegate.modelData.id)

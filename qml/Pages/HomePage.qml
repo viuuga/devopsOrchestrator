@@ -89,23 +89,6 @@ Rectangle {
                     ColorAnimation { duration: 140 }
                 }
 
-                // Верхний акцентный штрих при наведении.
-                Rectangle {
-                    anchors {
-                        top: parent.top
-                        left: parent.left
-                        right: parent.right
-                    }
-
-                    height: 4
-                    color: Colors.accentColor
-                    opacity: panel.hovered ? 1.0 : 0.0
-
-                    Behavior on opacity {
-                        NumberAnimation { duration: 140 }
-                    }
-                }
-
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true

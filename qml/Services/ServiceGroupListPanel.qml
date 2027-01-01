@@ -97,7 +97,7 @@ Rectangle {
 
             readonly property bool isSelected: panel.selectedGroupId === modelData.id
 
-            width: ListView.view.width
+            width: ListView.view.width - 14
             height: 76
             radius: 8
             color: {
@@ -174,8 +174,8 @@ Rectangle {
                 id: countColumn
 
                 anchors {
-                    right: removeBtn.left
-                    rightMargin: 10
+                    right: parent.right
+                    rightMargin: 28
                     verticalCenter: parent.verticalCenter
                 }
                 spacing: 1
@@ -196,33 +196,31 @@ Rectangle {
                 }
             }
 
-            Rectangle {
+            Text {
                 id: removeBtn
 
                 anchors {
+                    top: parent.top
+                    topMargin: 5
                     right: parent.right
-                    rightMargin: 10
-                    verticalCenter: parent.verticalCenter
+                    rightMargin: 8
                 }
-                width: 24
-                height: 24
-                radius: 6
-                color: removeMouse.containsMouse ? Colors.dangerBgColor : "transparent"
+                text: "×"
+                color: removeMouse.containsMouse
+                       ? Colors.dangerColor
+                       : Colors.secondaryTextColor
+                font.pixelSize: 15
+                opacity: cardMouse.containsMouse || card.isSelected || removeMouse.containsMouse ? 1.0 : 0.35
 
-                Text {
-                    anchors.centerIn: parent
-                    text: "×"
-                    color: removeMouse.containsMouse
-                           ? Colors.dangerColor
-                           : Colors.secondaryTextColor
-                    font.pixelSize: 15
-                    font.bold: true
+                Behavior on opacity {
+                    NumberAnimation { duration: 120 }
                 }
 
                 MouseArea {
                     id: removeMouse
 
                     anchors.fill: parent
+                    anchors.margins: -5
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: function (mouse) {

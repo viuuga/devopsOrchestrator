@@ -85,12 +85,12 @@ Rectangle {
 
         anchors {
             right: parent.right
-            rightMargin: 16
+            rightMargin: 28
             verticalCenter: parent.verticalCenter
         }
 
         spacing: 6
-        opacity: hoverArea.containsMouse ? 1 : 0.55
+        opacity: hoverArea.containsMouse ? 1 : 0.7
 
         ActionButton {
             width: 88
@@ -100,21 +100,36 @@ Rectangle {
             enabled: !scriptService.busy
             onClicked: scriptDelegate.runRequested(scriptDelegate.modelData.id)
         }
+    }
 
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: "×"
-            color: Colors.dangerColor
-            font.pixelSize: 16
-            visible: hoverArea.containsMouse
+    Text {
+        id: removeButton
 
-            MouseArea {
-                anchors.fill: parent
-                anchors.margins: -6
-                cursorShape: Qt.PointingHandCursor
+        anchors {
+            top: parent.top
+            topMargin: 5
+            right: parent.right
+            rightMargin: 8
+        }
 
-                onClicked: scriptDelegate.removeRequested(scriptDelegate.modelData.id)
-            }
+        text: "×"
+        color: removeMouse.containsMouse ? Colors.dangerColor : Colors.secondaryTextColor
+        font.pixelSize: 15
+        opacity: hoverArea.containsMouse || removeMouse.containsMouse ? 1.0 : 0.35
+
+        Behavior on opacity {
+            NumberAnimation { duration: 120 }
+        }
+
+        MouseArea {
+            id: removeMouse
+
+            anchors.fill: parent
+            anchors.margins: -5
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+
+            onClicked: scriptDelegate.removeRequested(scriptDelegate.modelData.id)
         }
     }
 

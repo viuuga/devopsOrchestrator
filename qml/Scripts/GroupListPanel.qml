@@ -83,7 +83,7 @@ Rectangle {
         ScrollBar.vertical: AppScrollBar {}
 
         delegate: GroupDelegate {
-            width: ListView.view.width
+            width: ListView.view.width - 14
             isSelected: groupPanel.selectedGroupId === modelData.id
 
             onSelected: function (groupId) {

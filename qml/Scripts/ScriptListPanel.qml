@@ -69,7 +69,7 @@ Rectangle {
         ScrollBar.vertical: AppScrollBar {}
 
         delegate: ScriptDelegate {
-            width: ListView.view.width
+            width: ListView.view.width - 14
 
             onRunRequested: function (scriptId) {
                 scriptPanel.runRequested(scriptId)

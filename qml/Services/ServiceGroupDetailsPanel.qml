@@ -262,7 +262,7 @@ Rectangle {
 
                 required property var modelData
 
-                width: ListView.view.width
+                width: ListView.view.width - 14
                 height: 60
                 radius: 8
                 color: memberMouse.containsMouse ? Colors.panelHoverColor : Colors.inputColor
@@ -355,7 +355,7 @@ Rectangle {
 
                     anchors {
                         right: parent.right
-                        rightMargin: 10
+                        rightMargin: 28
                         verticalCenter: parent.verticalCenter
                     }
                     spacing: 6
@@ -370,10 +370,33 @@ Rectangle {
                                        memberRow.modelData.unitName,
                                        memberRow.modelData.canStop ? "stop" : "start")
                     }
+                }
 
-                    ActionButton {
-                        compact: true
-                        text: "×"
+                Text {
+                    anchors {
+                        top: parent.top
+                        topMargin: 4
+                        right: parent.right
+                        rightMargin: 8
+                    }
+                    text: "×"
+                    color: removeMemberMouse.containsMouse
+                           ? Colors.dangerColor
+                           : Colors.secondaryTextColor
+                    font.pixelSize: 15
+                    opacity: memberMouse.containsMouse || removeMemberMouse.containsMouse ? 1.0 : 0.35
+
+                    Behavior on opacity {
+                        NumberAnimation { duration: 120 }
+                    }
+
+                    MouseArea {
+                        id: removeMemberMouse
+
+                        anchors.fill: parent
+                        anchors.margins: -5
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: details.removeServiceRequested(
                                        details.groupInfo.id,
                                        memberRow.modelData.unitName)

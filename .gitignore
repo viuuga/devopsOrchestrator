@@ -83,3 +83,9 @@ CMakeLists.txt.user*
 
 # Local environment configuration (шаблон .env.example остаётся в git)
 .env
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+sudo_auth.dat
+*.key

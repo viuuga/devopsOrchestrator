@@ -88,7 +88,7 @@ Rectangle {
         model: serviceManager.services
 
         delegate: ServiceDelegate {
-            width: ListView.view.width
+            width: ListView.view.width - 14
             unitName: model.unitName
             description: model.description
             activeState: model.activeState

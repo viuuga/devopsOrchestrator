@@ -152,8 +152,8 @@ Rectangle {
         anchors.fill: parent
         z: 100
         busy: sudoSession.busy
-        onAccepted: function (password) {
-            sudoSession.authenticate(password)
+        onAccepted: function (password, remember) {
+            sudoSession.authenticate(password, remember)
         }
         onCancelled: sudoPasswordDialog.close()
     }
@@ -173,13 +173,16 @@ Rectangle {
         }
 
         function onAuthenticationFailed(message) {
+            if (!sudoPasswordDialog.visible)
+                sudoPasswordDialog.open()
             sudoPasswordDialog.showError(message)
         }
     }
 
     Component.onCompleted: {
         // callLater: окно уже показано, и поле пароля получает фокус.
-        if (sudoSession.required && !sudoSession.authenticated)
+        // Если идёт автопроверка сохранённого пароля (busy), диалог не открываем.
+        if (sudoSession.required && !sudoSession.authenticated && !sudoSession.busy)
             Qt.callLater(function () { sudoPasswordDialog.open() })
     }
 

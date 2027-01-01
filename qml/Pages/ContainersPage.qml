@@ -197,7 +197,7 @@ Item {
             ScrollBar.vertical: AppScrollBar {}
 
             delegate: ContainerDelegate {
-                width: ListView.view.width
+                width: ListView.view.width - 14
 
                 onActionRequested: function (id, action) {
                     containerService.containerAction(id, action)

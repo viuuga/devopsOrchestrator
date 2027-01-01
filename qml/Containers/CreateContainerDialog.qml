@@ -238,7 +238,7 @@ Item {
                             readonly property string imageName:
                                 modelData.image || modelData.name || ""
 
-                            width: ListView.view.width
+                            width: ListView.view.width - 14
                             height: 54
                             radius: 8
 

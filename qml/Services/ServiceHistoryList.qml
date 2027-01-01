@@ -31,7 +31,7 @@ Item {
                                                    ? modelData.current : "—"
             readonly property var timeValue: modelData.time
 
-            width: listView.width
+            width: listView.width - 14
             height: 54
             radius: 8
             color: historyArea.containsMouse ? Colors.panelHoverColor

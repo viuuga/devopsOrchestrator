@@ -199,7 +199,7 @@ Item {
 
                 readonly property bool isMember: dialog.memberSet[model.unitName] === true
 
-                width: ListView.view.width
+                width: ListView.view.width - 14
                 height: 52
                 radius: 8
                 color: {
