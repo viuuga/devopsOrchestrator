@@ -62,26 +62,37 @@ jobs:
       - name: Install and deploy Qt dependencies
         run: |
           DIST="${{ github.workspace }}/dist"
+          QT_PREFIX="${QT_ROOT_DIR:-${Qt6_DIR:-${Qt6_ROOT:-}}}"
+          # Если Qt6_DIR указывает на lib/cmake/Qt6 — поднимаемся к корню Qt.
+          if [ -n "$QT_PREFIX" ] && [ ! -d "$QT_PREFIX/qml" ] && [ -d "$QT_PREFIX/../../../qml" ]; then
+            QT_PREFIX="$(cd "$QT_PREFIX/../../.." && pwd)"
+          fi
+          echo "Using QT_PREFIX=$QT_PREFIX"
+          if [ -z "$QT_PREFIX" ] || [ ! -d "$QT_PREFIX/qml" ]; then
+            echo "ERROR: Could not locate Qt installation directory (QT_ROOT_DIR=$QT_ROOT_DIR, Qt6_DIR=$Qt6_DIR, Qt6_ROOT=$Qt6_ROOT)"
+            exit 1
+          fi
+
           cmake --install build-release --prefix "$DIST"
 
           # Гарантируем наличие QML-модулей (QtQuick, QtQuick.Window, Controls, Dialogs и т.д.).
           mkdir -p "$DIST/qml" "$DIST/plugins" "$DIST/lib"
           for mod in Qt QtQml QtQuick QtCore; do
-            if [ -d "$Qt6_ROOT/qml/$mod" ]; then
-              cp -a "$Qt6_ROOT/qml/$mod" "$DIST/qml/"
+            if [ -d "$QT_PREFIX/qml/$mod" ]; then
+              cp -a "$QT_PREFIX/qml/$mod" "$DIST/qml/"
             fi
           done
 
           # Гарантируем наличие библиотек Qt, нужных QML-модулям и Wayland.
           for pat in 'libQt6*.so*' 'libicudata.so*' 'libicui18n.so*' 'libicuuc.so*'; do
-            cp -an "$Qt6_ROOT"/lib/$pat "$DIST/lib/" 2>/dev/null || true
+            cp -an "$QT_PREFIX"/lib/$pat "$DIST/lib/" 2>/dev/null || true
           done
 
           # Гарантируем наличие плагинов SQLite, XCB и Wayland.
           for pdir in platforms sqldrivers imageformats iconengines platforminputcontexts xcbglintegrations wayland-shell-integration wayland-graphics-integration-client wayland-decoration-client; do
-            if [ -d "$Qt6_ROOT/plugins/$pdir" ]; then
+            if [ -d "$QT_PREFIX/plugins/$pdir" ]; then
               mkdir -p "$DIST/plugins/$pdir"
-              cp -an "$Qt6_ROOT/plugins/$pdir"/. "$DIST/plugins/$pdir/"
+              cp -an "$QT_PREFIX/plugins/$pdir"/. "$DIST/plugins/$pdir/"
             fi
           done
 
@@ -96,10 +107,11 @@ jobs:
           EOF
 
           # Проверка наличия обязательных модулей и драйвера SQLite.
-          test -f "$DIST/plugins/sqldrivers/libqsqlite.so"
-          test -d "$DIST/qml/QtQuick/Window"
-          test -d "$DIST/qml/QtQuick/Controls"
-          test -d "$DIST/qml/QtQuick/Dialogs"
+          ls -la "$DIST/qml/QtQuick/"
+          test -f "$DIST/plugins/sqldrivers/libqsqlite.so" || { echo "ERROR: Missing libqsqlite.so"; exit 1; }
+          test -d "$DIST/qml/QtQuick/Window" || { echo "ERROR: Missing QtQuick/Window"; exit 1; }
+          test -d "$DIST/qml/QtQuick/Controls" || { echo "ERROR: Missing QtQuick/Controls"; exit 1; }
+          test -d "$DIST/qml/QtQuick/Dialogs" || { echo "ERROR: Missing QtQuick/Dialogs"; exit 1; }
 
           # Гарантируем отсутствие личных файлов и секретов в релизном архиве.
           rm -f "$DIST/.env" "$DIST"/*.db "$DIST"/*.db-wal "$DIST"/*.db-shm "$DIST"/*.sqlite "$DIST/sudo_auth.dat"
