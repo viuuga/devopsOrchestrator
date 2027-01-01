@@ -61,7 +61,7 @@ jobs:
 
       - name: Install and deploy Qt dependencies
         run: |
-          cmake --install build-release --prefix dist
+          cmake --install build-release --prefix "${{ github.workspace }}/dist"
           # Гарантируем наличие драйвера SQLite в релизной сборке.
           if [ ! -f dist/plugins/sqldrivers/libqsqlite.so ]; then
             mkdir -p dist/plugins/sqldrivers
