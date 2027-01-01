@@ -38,13 +38,14 @@ signals:
     void authenticationFailed(const QString &message);
 
 private slots:
-    void onValidationFinished(bool success, const QString &error);
+    void onValidationFinished(bool success, const QString &error, quint64 generation);
 
 private:
     void setBusy(bool busy);
 
     QPointer<QThread> m_authThread;
     QString m_pendingPassword;
+    quint64 m_validationGeneration = 0;
     bool m_authenticated = false;
     bool m_busy = false;
 };

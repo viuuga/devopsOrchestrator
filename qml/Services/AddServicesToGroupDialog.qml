@@ -12,12 +12,19 @@ Item {
     property int groupId: -1
     property string groupName: ""
     property var memberSet: ({})
-    property string filterText: ""
+    property string savedStateFilter: "all"
+    property string savedSearchText: ""
 
     signal membershipToggled(int groupId, string unitName, bool isMember)
     signal closed()
 
     visible: false
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: dialog.visible
+        onActivated: dialog.close()
+    }
 
     function open(targetGroupId, targetGroupName, members) {
         groupId = targetGroupId
@@ -28,10 +35,9 @@ Item {
                 map[members[i].unitName] = true
         }
         memberSet = map
+        savedStateFilter = serviceManager.stateFilter
+        savedSearchText = serviceManager.searchText
         searchField.text = ""
-        filterText = ""
-        // Временно сбрасываем фильтры общей модели, чтобы показать все службы,
-        // либо используем serviceManager.services как есть.
         serviceManager.stateFilter = "all"
         serviceManager.searchText = ""
         visible = true
@@ -40,7 +46,8 @@ Item {
 
     function close() {
         visible = false
-        serviceManager.searchText = ""
+        serviceManager.stateFilter = savedStateFilter
+        serviceManager.searchText = savedSearchText
         closed()
     }
 
@@ -240,7 +247,7 @@ Item {
                         anchors.centerIn: parent
                         visible: row.isMember
                         text: "✓"
-                        color: "#FFFFFF"
+                        color: Colors.buttonTextColor
                         font.pixelSize: 11
                         font.bold: true
                     }

@@ -33,11 +33,11 @@ bool ServiceDatabaseReader::reload(QVector<ServiceState> &services)
     m_error = m_database.lastError();
     m_warning = m_database.warningString();
 
-    if (!m_database.isOpen() || !m_error.isEmpty()) {
+    if (!m_database.isOpen()) {
         closeConnection();
         return false;
     }
-    return true;
+    return m_error.isEmpty();
 }
 
 QVariantList ServiceDatabaseReader::historyForService(const QString &unitName, int limit)
@@ -46,7 +46,7 @@ QVariantList ServiceDatabaseReader::historyForService(const QString &unitName, i
         return {};
 
     QVariantList history = m_database.loadHistory(unitName, limit);
-    if (!m_database.isOpen() || !m_database.lastError().isEmpty()) {
+    if (!m_database.isOpen()) {
         closeConnection();
         return {};
     }
@@ -59,7 +59,7 @@ QVariantList ServiceDatabaseReader::loadServiceGroups()
         return {};
 
     QVariantList groups = m_database.loadServiceGroups();
-    if (!m_database.isOpen() || !m_database.lastError().isEmpty()) {
+    if (!m_database.isOpen()) {
         closeConnection();
         return {};
     }
@@ -146,7 +146,7 @@ QString ServiceDatabaseReader::databaseName() const
 
 QString ServiceDatabaseReader::errorString() const
 {
-    return m_database.lastError();
+    return !m_error.isEmpty() ? m_error : m_database.lastError();
 }
 
 QString ServiceDatabaseReader::warningString() const

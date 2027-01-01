@@ -64,16 +64,20 @@ bool DatabaseSession::open(const QString &databasePath, int busyTimeoutMs)
         return false;
     }
 
-    QSqlQuery pragmaQuery(m_database);
-    if (!pragmaQuery.exec(QStringLiteral("PRAGMA foreign_keys = ON;"))) {
-        m_lastError = pragmaQuery.lastError().text();
-        close();
-        return false;
-    }
+    {
+        QSqlQuery pragmaQuery(m_database);
+        if (!pragmaQuery.exec(QStringLiteral("PRAGMA foreign_keys = ON;"))) {
+            m_lastError = pragmaQuery.lastError().text();
+            pragmaQuery.finish();
+            pragmaQuery = QSqlQuery();
+            close();
+            return false;
+        }
 
-    // WAL улучшает параллельное чтение из UI-потока и запись из фонового потока.
-    pragmaQuery.exec(QStringLiteral("PRAGMA journal_mode = WAL;"));
-    pragmaQuery.exec(QStringLiteral("PRAGMA synchronous = NORMAL;"));
+        // WAL улучшает параллельное чтение из UI-потока и запись из фонового потока.
+        pragmaQuery.exec(QStringLiteral("PRAGMA journal_mode = WAL;"));
+        pragmaQuery.exec(QStringLiteral("PRAGMA synchronous = NORMAL;"));
+    }
 
     m_open = true;
     return true;

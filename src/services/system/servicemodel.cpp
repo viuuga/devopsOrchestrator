@@ -74,10 +74,18 @@ void ServiceModel::setEntries(const QVector<Entry> &entries)
     }
 
     if (sameUnits) {
+        int firstChanged = -1;
+        int lastChanged = -1;
+        for (int i = 0; i < entries.size(); ++i) {
+            if (!(entries.at(i) == m_entries.at(i))) {
+                if (firstChanged < 0)
+                    firstChanged = i;
+                lastChanged = i;
+            }
+        }
         m_entries = entries;
-        rebuildIndex();
-        if (!m_entries.isEmpty())
-            emit dataChanged(index(0), index(m_entries.size() - 1));
+        if (firstChanged >= 0)
+            emit dataChanged(index(firstChanged), index(lastChanged));
         return;
     }
 

@@ -17,6 +17,12 @@ Item {
 
     visible: false
 
+    Shortcut {
+        sequence: "Escape"
+        enabled: dialog.visible
+        onActivated: dialog.cancelled()
+    }
+
     function open(groupName) {
         dialog.groupName = groupName
         nameInput.text = ""
@@ -41,6 +47,10 @@ Item {
 
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            preventStealing: true
+            onWheel: function (wheel) { wheel.accepted = true }
             onClicked: dialog.cancelled()
         }
     }
@@ -59,6 +69,10 @@ Item {
 
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            preventStealing: true
+            onWheel: function (wheel) { wheel.accepted = true }
         }
 
         Column {
@@ -262,26 +276,6 @@ Item {
                                 wrapMode: TextEdit.Wrap
                                 selectByMouse: true
                                 clip: true
-                            }
-
-                            Rectangle {
-                                width: 4
-                                radius: 2
-                                color: Colors.panelBorderColor
-                                opacity: bodyFlickable.contentHeight > bodyFlickable.height
-                                         ? 0.8 : 0
-
-                                anchors {
-                                    right: parent.right
-                                    rightMargin: -6
-                                }
-
-                                height: bodyFlickable.height
-                                         * (bodyFlickable.height
-                                            / Math.max(bodyFlickable.contentHeight, 1))
-                                y: bodyFlickable.contentY
-                                    * (bodyFlickable.height
-                                       / Math.max(bodyFlickable.contentHeight, 1))
                             }
                         }
 

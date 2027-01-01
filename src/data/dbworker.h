@@ -17,7 +17,7 @@ class DatabaseSession;
 //
 // Все SQL-запросы проекта живут только в dbworker.cpp. Каждый модуль, которому
 // нужна база, работает через dbWorker (создаёт свой экземпляр в своём потоке,
-// чтобы у QSqlDatabase не было конфликтов'affinity потоков).
+// чтобы у QSqlDatabase не было конфликтов affinity потоков).
 //
 // UI-поток: ServiceDatabaseReader, ScriptService.
 // Фоновый поток: SystemStateWriter (свой экземпляр, своя сессия).

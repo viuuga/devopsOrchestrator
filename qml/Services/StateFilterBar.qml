@@ -52,8 +52,8 @@ Item {
             height: parent.height
             verticalAlignment: Text.AlignVCenter
             text: serviceManager.databaseAvailable
-                  ? "Данные: PostgreSQL (" + serviceManager.databaseName + ")"
-                  : "Нет подключения к PostgreSQL"
+                  ? "Данные: SQLite (" + serviceManager.databaseName + ")"
+                  : "Нет подключения к SQLite"
             color: serviceManager.databaseAvailable
                    ? Colors.secondaryTextColor
                    : Colors.warningColor

@@ -20,7 +20,7 @@ Item {
     property string containerName: ""
     property string engine: ""
     property string image: ""
-    property string state: ""
+    property string containerState: ""
 
     signal backRequested()
 
@@ -46,7 +46,7 @@ Item {
         containerName = found ? found.name : ""
         engine = found ? found.engine : ""
         image = found ? found.image : ""
-        state = found ? found.state : ""
+        containerState = found ? found.state : ""
         reloadScripts()
     }
 
@@ -132,7 +132,7 @@ Item {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: (containerDetailsPage.engine || "") + " · " + (containerDetailsPage.image || "")
-                      + " · " + (containerDetailsPage.state || "")
+                      + " · " + (containerDetailsPage.containerState || "")
                 color: Colors.secondaryTextColor
                 font.pixelSize: 9
                 width: 320
@@ -146,9 +146,9 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
 
-            ActionButton { height: 34; text: "Старт"; enabled: containerDetailsPage.state !== "running"; onClicked: containerService.containerAction(containerDetailsPage.containerId, "start") }
-            ActionButton { height: 34; text: "Стоп"; enabled: containerDetailsPage.state === "running"; onClicked: containerService.containerAction(containerDetailsPage.containerId, "stop") }
-            ActionButton { height: 34; text: "Рестарт"; onClicked: containerService.containerAction(containerDetailsPage.containerId, "restart") }
+            ActionButton { height: 34; text: "Старт"; enabled: !containerService.busy && containerDetailsPage.containerState !== "running"; onClicked: containerService.containerAction(containerDetailsPage.containerId, "start") }
+            ActionButton { height: 34; text: "Стоп"; enabled: !containerService.busy && containerDetailsPage.containerState === "running"; onClicked: containerService.containerAction(containerDetailsPage.containerId, "stop") }
+            ActionButton { height: 34; text: "Рестарт"; enabled: !containerService.busy; onClicked: containerService.containerAction(containerDetailsPage.containerId, "restart") }
             ActionButton { height: 34; text: "Обновить"; onClicked: { containerService.refresh(); Qt.callLater(containerDetailsPage.reload) } }
         }
     }
@@ -463,7 +463,7 @@ Item {
                                 compact: true
                                 text: "Запустить в контейнере"
                                 primary: true
-                                enabled: containerDetailsPage.state === "running" && (modelData.containerScriptPath || "").length > 0
+                                enabled: containerDetailsPage.containerState === "running" && (modelData.containerScriptPath || "").length > 0
                                 onClicked: containerService.runContainerScript(
                                                containerDetailsPage.containerId,
                                                modelData.containerScriptPath)

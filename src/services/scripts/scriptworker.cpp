@@ -42,8 +42,7 @@ void ScriptWorker::runScript(const QString &filePath,
     m_killedByTimeout = false;
     m_stoppedByUser = false;
 
-    if (!workingDirectory.isEmpty())
-        m_process.setWorkingDirectory(workingDirectory);
+    m_process.setWorkingDirectory(workingDirectory);
 
     m_running = true;
     QStringList bashArgs;

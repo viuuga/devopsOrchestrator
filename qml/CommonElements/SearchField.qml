@@ -13,6 +13,10 @@ Rectangle {
 
     readonly property bool hasText: input.text.length > 0
 
+    function forceActiveFocus() {
+        input.forceActiveFocus()
+    }
+
     color: Colors.inputColor
     radius: 8
     border.width: 1
@@ -28,8 +32,8 @@ Rectangle {
         anchors {
             left: parent.left
             leftMargin: 12
-            right: clearButton.left
-            rightMargin: 8
+            right: searchField.hasText ? clearButton.left : parent.right
+            rightMargin: searchField.hasText ? 8 : 12
             verticalCenter: parent.verticalCenter
         }
 
@@ -44,6 +48,7 @@ Rectangle {
     Text {
         anchors {
             left: input.left
+            right: input.right
             verticalCenter: parent.verticalCenter
         }
 
@@ -51,6 +56,7 @@ Rectangle {
         visible: input.text.length === 0 && !input.activeFocus
         color: Colors.secondaryTextColor
         font.pixelSize: 12
+        elide: Text.ElideRight
     }
 
     Item {

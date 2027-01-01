@@ -13,6 +13,12 @@ Item {
     signal homeRequested()
     signal viewChanged(string view)
 
+    onActiveViewChanged: {
+        searchField.text = activeView === "groups"
+                           ? groupSearchText
+                           : serviceManager.searchText
+    }
+
     height: 40
 
     Row {

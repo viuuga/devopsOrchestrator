@@ -60,14 +60,15 @@ void SudoSession::authenticate(const QString &password)
     }
 
     m_pendingPassword = password;
+    const quint64 generation = ++m_validationGeneration;
     setBusy(true);
 
-    const QString passwordCopy = password;
+    QString passwordCopy = password;
 
     // Проверка выполняется в отдельном потоке: QProcess не должен работать
     // в интерфейсном потоке. QThread::create достаточно, потому что процесс
     // здесь синхронный (waitForFinished) и event loop не нужен.
-    QThread *thread = QThread::create([this, passwordCopy]() {
+    QThread *thread = QThread::create([this, passwordCopy = std::move(passwordCopy), generation]() mutable {
         QProcess process;
         process.setProcessChannelMode(QProcess::SeparateChannels);
         CommandRunner::startSudoValidation(process, passwordCopy);
@@ -97,10 +98,14 @@ void SudoSession::authenticate(const QString &password)
             }
         }
 
+        passwordCopy.fill(QChar('\0'));
+        passwordCopy.clear();
+
         QMetaObject::invokeMethod(this, "onValidationFinished",
                                   Qt::QueuedConnection,
                                   Q_ARG(bool, success),
-                                  Q_ARG(QString, error));
+                                  Q_ARG(QString, error),
+                                  Q_ARG(quint64, generation));
     });
 
     m_authThread = thread;
@@ -113,6 +118,7 @@ void SudoSession::clear()
     if (!required())
         return;
 
+    ++m_validationGeneration;
     m_pendingPassword.fill(QChar('\0'));
     m_pendingPassword.clear();
     CommandRunner::clearPassword();
@@ -123,9 +129,12 @@ void SudoSession::clear()
     }
 }
 
-void SudoSession::onValidationFinished(bool success, const QString &error)
+void SudoSession::onValidationFinished(bool success, const QString &error, quint64 generation)
 {
     setBusy(false);
+
+    if (generation != m_validationGeneration || m_pendingPassword.isEmpty())
+        return;
 
     if (success) {
         CommandRunner::setPassword(m_pendingPassword);

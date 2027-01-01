@@ -17,9 +17,9 @@ void setError(QString *error, const QString &message)
 
 QString ScriptFileStore::sanitizeBaseName(QString name)
 {
+    static const QRegularExpression invalidChars(QStringLiteral("[^A-Za-z0-9_.-]"));
     QString baseName = name.trimmed();
-    baseName.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9_.-]")),
-                     QStringLiteral("_"));
+    baseName.replace(invalidChars, QStringLiteral("_"));
     if (baseName == QLatin1String(".") || baseName == QLatin1String(".."))
         baseName = QStringLiteral("script");
     if (baseName.endsWith(QLatin1String(".sh"), Qt::CaseInsensitive))
@@ -67,10 +67,11 @@ QString ScriptFileStore::createExecutableScript(const QString &directory,
 
     const QByteArray encoded = body.toUtf8();
     const qint64 written = file.write(encoded);
+    const QString writeError = file.errorString();
     file.close();
     if (written != encoded.size()) {
         setError(error, QStringLiteral("Не удалось записать файл скрипта: %1")
-                            .arg(file.errorString()));
+                            .arg(writeError));
         QFile::remove(filePath);
         return QString();
     }
@@ -98,10 +99,11 @@ bool ScriptFileStore::write(const QString &filePath, const QString &body,
 
     const QByteArray encoded = body.toUtf8();
     const qint64 written = file.write(encoded);
+    const QString writeError = file.errorString();
     file.close();
     if (written != encoded.size()) {
         setError(error, QStringLiteral("Не удалось записать файл скрипта: %1")
-                            .arg(file.errorString()));
+                            .arg(writeError));
         return false;
     }
 

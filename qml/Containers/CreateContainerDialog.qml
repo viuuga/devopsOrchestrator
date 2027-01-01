@@ -21,6 +21,12 @@ Item {
 
     visible: false
 
+    Shortcut {
+        sequence: "Escape"
+        enabled: dialog.visible
+        onActivated: dialog.cancelled()
+    }
+
     function open() {
         errorText = ""
         visible = true
@@ -38,7 +44,14 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: Colors.overlayColor
-        MouseArea { anchors.fill: parent; onClicked: dialog.cancelled() }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            preventStealing: true
+            onWheel: function (wheel) { wheel.accepted = true }
+            onClicked: dialog.cancelled()
+        }
     }
 
     Rectangle {
@@ -53,7 +66,13 @@ Item {
         border.color: Colors.panelBorderColor
         clip: true
 
-        MouseArea { anchors.fill: parent }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            preventStealing: true
+            onWheel: function (wheel) { wheel.accepted = true }
+        }
 
         Column {
             id: mainCol

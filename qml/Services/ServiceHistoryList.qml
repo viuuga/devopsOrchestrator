@@ -79,7 +79,7 @@ Item {
             visible: listView.count === 0
             text: serviceManager.databaseAvailable
                   ? "Изменений статуса пока не было."
-                  : "История недоступна без подключения к PostgreSQL."
+                  : "История недоступна без подключения к SQLite."
             color: Colors.secondaryTextColor
             font.pixelSize: 10
             horizontalAlignment: Text.AlignHCenter

@@ -26,9 +26,6 @@ Rectangle {
                                          : (primary ? Qt.lighter(Colors.accentColor, 1.08)
                                                     : Colors.panelHoverColor)
 
-    readonly property color accentBorder: danger ? Colors.dangerColor
-                                                 : Colors.accentColor
-
     implicitWidth: label.implicitWidth + (compact ? 18 : 28)
     implicitHeight: compact ? 28 : 34
     radius: compact ? 6 : 8

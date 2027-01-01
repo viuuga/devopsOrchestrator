@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QStandardPaths>
 #include <QString>
+#include <limits>
 
 namespace {
 
@@ -36,8 +37,10 @@ AppConfig loadAppConfig()
     config.database.path = environmentString("DEVOPS_DB_PATH", defaultDatabasePath());
     config.database.busyTimeoutMs =
         environmentInt("DEVOPS_DB_BUSY_TIMEOUT_MS", config.database.busyTimeoutMs);
-    config.database.retryIntervalMs =
-        environmentInt("DEVOPS_DB_RETRY_INTERVAL_SECONDS", 30) * 1000;
+    const int retrySeconds = qMin(
+        environmentInt("DEVOPS_DB_RETRY_INTERVAL_SECONDS", 30),
+        std::numeric_limits<int>::max() / 1000);
+    config.database.retryIntervalMs = retrySeconds * 1000;
 
     config.systemPollIntervalMs =
         environmentInt("DEVOPS_SYSTEM_POLL_INTERVAL_MS", config.systemPollIntervalMs);

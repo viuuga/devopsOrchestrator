@@ -133,15 +133,15 @@ Rectangle {
 
         text: serviceManager.databaseAvailable
               ? (serviceManager.databaseError.length > 0
-                 ? "PostgreSQL: " + serviceManager.databaseError
+                 ? "SQLite: " + serviceManager.databaseError
                  : (serviceManager.databaseWarning.length > 0
-                    ? "PostgreSQL: " + serviceManager.databaseWarning
-                    : "Данные из PostgreSQL ("
+                    ? "SQLite: " + serviceManager.databaseWarning
+                    : "Данные из SQLite ("
                       + serviceManager.databaseName + ")"))
               : (serviceManager.databaseError.length > 0
-                 ? "Нет подключения к PostgreSQL: "
+                 ? "Нет подключения к SQLite: "
                    + serviceManager.databaseError
-                 : "Нет подключения к PostgreSQL")
+                 : "Нет подключения к SQLite")
         color: serviceManager.databaseAvailable
                ? Colors.secondaryTextColor
                : Colors.warningColor

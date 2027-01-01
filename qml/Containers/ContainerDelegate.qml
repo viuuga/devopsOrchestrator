@@ -89,7 +89,7 @@ Rectangle {
         anchors {
             left: engineBadge.right
             leftMargin: 12
-            right: actionRow.left
+            right: stateColumn.left
             rightMargin: 12
             verticalCenter: parent.verticalCenter
         }

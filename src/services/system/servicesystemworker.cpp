@@ -213,6 +213,14 @@ void ServiceSystemWorker::onPollCompleted(QVector<ServiceState> entries,
     bool written = false;
     QString failureReason;
 
+    // Если во время опроса завершилось ручное действие, результаты текущего
+    // опроса могли быть прочитаны до его применения. Не сохраняем устаревшее
+    // состояние и сразу опрашиваем систему снова.
+    if (success && m_hasPendingAction && m_pollRequested) {
+        QTimer::singleShot(0, this, &ServiceSystemWorker::startPoll);
+        return;
+    }
+
     if (success) {
         written = m_writer->write(entries);
 
@@ -230,14 +238,6 @@ void ServiceSystemWorker::onPollCompleted(QVector<ServiceState> entries,
     } else {
         failureReason = error;
         reportError(failureReason);
-    }
-
-    // Если во время опроса завершилось ручное действие, результаты текущего
-    // опроса могли быть прочитаны до его применения. Не сохраняем устаревшее
-    // состояние и сразу опрашиваем систему снова.
-    if (success && m_hasPendingAction && m_pollRequested) {
-        QTimer::singleShot(0, this, &ServiceSystemWorker::startPoll);
-        return;
     }
 
     completePendingAction(written, failureReason);
@@ -262,7 +262,7 @@ void ServiceSystemWorker::completePendingAction(bool databaseWritten,
     if (success && !databaseWritten) {
         QString reason = failureReason;
         if (reason.isEmpty())
-            reason = tr("нет подтверждённого состояния из PostgreSQL");
+            reason = tr("нет подтверждённого состояния из SQLite");
 
         message = message.isEmpty()
             ? tr("Команда выполнена, но состояние не удалось обновить: %1")

@@ -39,6 +39,7 @@ void ServiceFilterModel::setSearchText(const QString &text)
         return;
 
     m_searchText = text;
+    m_trimmedSearch = text.trimmed();
     invalidateRows();
     emit searchTextChanged();
 }
@@ -68,26 +69,21 @@ bool ServiceFilterModel::filterAcceptsRow(int sourceRow, const QModelIndex &sour
         return false;
 
     const QModelIndex index = sourceModel()->index(sourceRow, 0, sourceParent);
-    const QString unitName = sourceModel()->data(index, ServiceModel::UnitNameRole).toString();
-    const QString description = sourceModel()->data(index, ServiceModel::DescriptionRole).toString();
-    const QString activeState = sourceModel()->data(index, ServiceModel::ActiveStateRole).toString();
 
-    const QString search = m_searchText.trimmed();
-    if (!search.isEmpty()) {
-        if (!unitName.contains(search, Qt::CaseInsensitive)
-            && !description.contains(search, Qt::CaseInsensitive)) {
+    if (!m_trimmedSearch.isEmpty()) {
+        const QString unitName = sourceModel()->data(index, ServiceModel::UnitNameRole).toString();
+        const QString description = sourceModel()->data(index, ServiceModel::DescriptionRole).toString();
+        if (!unitName.contains(m_trimmedSearch, Qt::CaseInsensitive)
+            && !description.contains(m_trimmedSearch, Qt::CaseInsensitive)) {
             return false;
         }
     }
 
-    if (m_stateFilter == QLatin1String("active"))
-        return activeState == QLatin1String("active");
-    if (m_stateFilter == QLatin1String("inactive"))
-        return activeState == QLatin1String("inactive");
-    if (m_stateFilter == QLatin1String("failed"))
-        return activeState == QLatin1String("failed");
+    if (m_stateFilter == QLatin1String("all"))
+        return true;
 
-    return true;
+    const QString activeState = sourceModel()->data(index, ServiceModel::ActiveStateRole).toString();
+    return activeState == m_stateFilter;
 }
 
 bool ServiceFilterModel::lessThan(const QModelIndex &left, const QModelIndex &right) const

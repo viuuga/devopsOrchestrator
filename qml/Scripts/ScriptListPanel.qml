@@ -91,8 +91,8 @@ Rectangle {
         visible: scriptList.count === 0
         text: !scriptService.databaseAvailable
               ? (scriptService.databaseError.length > 0
-                 ? "Нет подключения к PostgreSQL: " + scriptService.databaseError
-                 : "Нет подключения к PostgreSQL.")
+                 ? "Нет подключения к SQLite: " + scriptService.databaseError
+                 : "Нет подключения к SQLite.")
               : (scriptService.selectedGroupId === 0
                  ? "Скриптов пока нет.\nВыберите группу слева и создайте скрипт."
                  : "В группе нет скриптов.\nНажмите «Новый скрипт», чтобы добавить.")

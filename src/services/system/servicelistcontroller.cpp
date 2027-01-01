@@ -33,6 +33,7 @@ bool ServiceListController::apply(const QVector<ServiceState> &services)
     if (m_services == services)
         return false;
 
+    const int oldCount = m_services.size();
     m_services = services;
     m_model->setEntries(services);
 
@@ -40,7 +41,7 @@ bool ServiceListController::apply(const QVector<ServiceState> &services)
     const int oldFailed = m_failedCount;
     updateCounters();
 
-    if (oldActive != m_activeCount || oldFailed != m_failedCount)
+    if (oldCount != m_services.size() || oldActive != m_activeCount || oldFailed != m_failedCount)
         emit countersChanged();
 
     emit servicesUpdated();

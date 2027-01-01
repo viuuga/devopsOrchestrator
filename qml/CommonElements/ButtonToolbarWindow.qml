@@ -28,7 +28,8 @@ Rectangle {
             if (buttonToolbarWindow.state === "minimizeWindowAction")
                 return "—"
             if (buttonToolbarWindow.state === "maximizeWindowAction")
-                return "□"
+                return (Window.window && Window.window.visibility === Window.Maximized)
+                       ? "❐" : "□"
             return "×"
         }
         color: {
@@ -41,15 +42,18 @@ Rectangle {
     }
 
     function trigger() {
+        var w = Window.window
+        if (!w)
+            return
         if (state === "minimizeWindowAction") {
-            Window.window.showMinimized()
+            w.showMinimized()
         } else if (state === "maximizeWindowAction") {
-            if (Window.window.visibility === Window.Maximized)
-                Window.window.showNormal()
+            if (w.visibility === Window.Maximized)
+                w.showNormal()
             else
-                Window.window.showMaximized()
+                w.showMaximized()
         } else {
-            Window.window.close()
+            w.close()
         }
     }
 

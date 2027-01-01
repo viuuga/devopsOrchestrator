@@ -86,8 +86,10 @@ ServiceManager::~ServiceManager()
         }
 
         m_workerThread.quit();
-        if (!m_workerThread.wait(5000))
+        if (!m_workerThread.wait(5000)) {
             m_workerThread.terminate();
+            m_workerThread.wait(2000);
+        }
     }
 
     delete m_worker;

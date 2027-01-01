@@ -257,6 +257,8 @@ Rectangle {
         sequence: "F11"
         onActivated: {
             var w = rootWindow.Window.window
+            if (!w)
+                return
             if (w.visibility === Window.FullScreen) {
                 w.showNormal()
                 showToolbar.start()

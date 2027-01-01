@@ -80,8 +80,10 @@ ContainerService::~ContainerService()
 {
     if (m_workerThread.isRunning()) {
         m_workerThread.quit();
-        if (!m_workerThread.wait(5000))
+        if (!m_workerThread.wait(5000)) {
             m_workerThread.terminate();
+            m_workerThread.wait(2000);
+        }
     }
 
     delete m_worker;
@@ -231,7 +233,7 @@ void ContainerService::onContainersPolled(
     emit enginesChanged();
 
     if (!ensureConnected()) {
-        setLastError(tr("Нет подключения к PostgreSQL: %1").arg(m_db.lastError()));
+        setLastError(tr("Нет подключения к SQLite: %1").arg(m_db.lastError()));
         updateDatabaseState();
         return;
     }
@@ -414,7 +416,7 @@ void ContainerService::attachScriptGroup(const QString &containerId, int groupId
         return;
 
     if (!ensureConnected()) {
-        setLastError(tr("Нет подключения к PostgreSQL: %1").arg(m_db.lastError()));
+        setLastError(tr("Нет подключения к SQLite: %1").arg(m_db.lastError()));
         return;
     }
 
@@ -434,7 +436,7 @@ void ContainerService::detachScriptGroup(const QString &containerId, int groupId
         return;
 
     if (!ensureConnected()) {
-        setLastError(tr("Нет подключения к PostgreSQL: %1").arg(m_db.lastError()));
+        setLastError(tr("Нет подключения к SQLite: %1").arg(m_db.lastError()));
         return;
     }
 
@@ -484,8 +486,11 @@ QVariantList ContainerService::containerScripts(const QString &containerId) cons
 bool ContainerService::attachScriptToContainer(const QString &containerId, int scriptId,
                                                const QString &containerScriptPath)
 {
-    if (!ensureConnected())
+    if (!ensureConnected()) {
+        setLastError(tr("Нет подключения к SQLite: %1").arg(m_db.lastError()));
+        updateDatabaseState();
         return false;
+    }
     if (!m_db.attachScriptToContainer(containerId, scriptId, containerScriptPath)) {
         setLastError(m_db.lastError());
         return false;
@@ -497,8 +502,11 @@ bool ContainerService::attachScriptToContainer(const QString &containerId, int s
 
 bool ContainerService::detachScriptFromContainer(const QString &containerId, int scriptId)
 {
-    if (!ensureConnected())
+    if (!ensureConnected()) {
+        setLastError(tr("Нет подключения к SQLite: %1").arg(m_db.lastError()));
+        updateDatabaseState();
         return false;
+    }
     if (!m_db.detachScriptFromContainer(containerId, scriptId)) {
         setLastError(m_db.lastError());
         return false;
@@ -511,8 +519,11 @@ bool ContainerService::detachScriptFromContainer(const QString &containerId, int
 bool ContainerService::setContainerScriptPath(const QString &containerId, int scriptId,
                                               const QString &containerScriptPath)
 {
-    if (!ensureConnected())
+    if (!ensureConnected()) {
+        setLastError(tr("Нет подключения к SQLite: %1").arg(m_db.lastError()));
+        updateDatabaseState();
         return false;
+    }
     if (!m_db.setContainerScriptPath(containerId, scriptId, containerScriptPath)) {
         setLastError(m_db.lastError());
         return false;
@@ -526,6 +537,11 @@ void ContainerService::checkScriptInContainer(const QString &requestId,
                                               const QString &containerId,
                                               const QString &containerPath)
 {
+    if (!CommandRunner::credentialsReady()) {
+        emit scriptExistenceChecked(requestId, false, tr("Требуется пароль sudo."));
+        return;
+    }
+
     QString engine;
     QString identifier;
     QString errorMessage;
@@ -634,6 +650,7 @@ void ContainerService::rebuildContainers(const QVector<ContainerInfo> &container
 {
     QVariantList list;
     list.reserve(containers.size());
+    m_containerScripts.clear();
 
     for (const ContainerInfo &container : containers) {
         QVariantMap map;
@@ -660,21 +677,12 @@ void ContainerService::rebuildContainers(const QVector<ContainerInfo> &container
         // Отдельные скрипты, привязанные к контейнеру + путь внутри контейнера.
         const QVariantList containerScriptsList = m_db.loadContainerScripts(container.id);
         map.insert(QStringLiteral("containerScripts"), containerScriptsList);
+        m_containerScripts.insert(container.id, containerScriptsList);
 
         list.append(map);
     }
 
     m_containers = list;
-    // Карта containerId -> список скриптов контейнера.
-    QVariantMap scriptsByContainer;
-    for (const QVariant &variant : list) {
-        const QVariantMap map = variant.toMap();
-        scriptsByContainer.insert(map.value(QStringLiteral("id")).toString(),
-                                  map.value(QStringLiteral("containerScripts")));
-    }
-    m_containerScripts.clear();
-    for (auto it = scriptsByContainer.constBegin(); it != scriptsByContainer.constEnd(); ++it)
-        m_containerScripts.insert(it.key(), it.value().toList());
 
     emit containersChanged();
     emit containerScriptsChanged();

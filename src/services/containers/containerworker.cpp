@@ -51,12 +51,18 @@ void ContainerWorker::pollContainers()
                                            << QStringLiteral("-a")
                                            << QStringLiteral("--format")
                                            << QStringLiteral("{{json .}}"));
-        if (process.waitForFinished(30000))
+        if (!process.waitForFinished(30000)) {
+            process.kill();
+            process.waitForFinished(1000);
+            emit errorOccurred(tr("Опрос docker не завершился за отведённое время."));
+        } else if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0) {
             all.append(ContainerParser::parseContainerList(
                 process.readAllStandardOutput(), QStringLiteral("docker")));
-        else {
-            process.kill();
-            emit errorOccurred(tr("Опрос docker не завершился за отведённое время."));
+        } else {
+            const QString err = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+            emit errorOccurred(err.isEmpty()
+                                   ? tr("Команда docker ps завершилась с ошибкой.")
+                                   : err);
         }
     }
 
@@ -67,12 +73,18 @@ void ContainerWorker::pollContainers()
                                            << QStringLiteral("-a")
                                            << QStringLiteral("--format")
                                            << QStringLiteral("{{json .}}"));
-        if (process.waitForFinished(30000))
+        if (!process.waitForFinished(30000)) {
+            process.kill();
+            process.waitForFinished(1000);
+            emit errorOccurred(tr("Опрос podman не завершился за отведённое время."));
+        } else if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0) {
             all.append(ContainerParser::parseContainerList(
                 process.readAllStandardOutput(), QStringLiteral("podman")));
-        else {
-            process.kill();
-            emit errorOccurred(tr("Опрос podman не завершился за отведённое время."));
+        } else {
+            const QString err = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+            emit errorOccurred(err.isEmpty()
+                                   ? tr("Команда podman ps завершилась с ошибкой.")
+                                   : err);
         }
     }
 

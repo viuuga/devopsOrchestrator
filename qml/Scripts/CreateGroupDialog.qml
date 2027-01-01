@@ -14,6 +14,12 @@ Item {
 
     visible: false
 
+    Shortcut {
+        sequence: "Escape"
+        enabled: dialog.visible
+        onActivated: dialog.cancelled()
+    }
+
     function open() {
         nameInput.text = ""
         directoryInput.text = scriptService.scriptDirectory
@@ -37,6 +43,10 @@ Item {
 
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            preventStealing: true
+            onWheel: function (wheel) { wheel.accepted = true }
             onClicked: dialog.cancelled()
         }
     }
@@ -55,6 +65,10 @@ Item {
 
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            preventStealing: true
+            onWheel: function (wheel) { wheel.accepted = true }
         }
 
         Column {
@@ -268,8 +282,9 @@ Item {
                         text: "Создать"
                         primary: true
                         enabled: nameInput.text.trim().length > 0
-                        onClicked: dialog.accepted(nameInput.text, directoryInput.text,
-                                                   descriptionInput.text)
+                        onClicked: dialog.accepted(nameInput.text.trim(),
+                                                   directoryInput.text.trim(),
+                                                   descriptionInput.text.trim())
                     }
                 }
             }

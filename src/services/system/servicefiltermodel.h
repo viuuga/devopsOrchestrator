@@ -34,5 +34,6 @@ private:
     void invalidateRows();
 
     QString m_searchText;
+    QString m_trimmedSearch;
     QString m_stateFilter = QStringLiteral("all");
 };

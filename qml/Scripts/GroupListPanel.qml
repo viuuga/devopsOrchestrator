@@ -102,8 +102,8 @@ Rectangle {
         visible: groupList.count === 0
         text: !scriptService.databaseAvailable
               ? (scriptService.databaseError.length > 0
-                 ? "Нет подключения к PostgreSQL: " + scriptService.databaseError
-                 : "Нет подключения к PostgreSQL.")
+                 ? "Нет подключения к SQLite: " + scriptService.databaseError
+                 : "Нет подключения к SQLite.")
               : "Группы не созданы.\nНажмите «+ новая», чтобы задать группу и каталог запуска."
         color: Colors.secondaryTextColor
         font.pixelSize: 11

@@ -16,6 +16,10 @@ Rectangle {
     readonly property bool hasText: input.text.length > 0
     readonly property bool focused: input.activeFocus
 
+    function forceActiveFocus() {
+        input.forceActiveFocus()
+    }
+
     implicitHeight: 34
 
     color: Colors.inputColor

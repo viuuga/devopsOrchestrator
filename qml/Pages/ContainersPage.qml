@@ -9,7 +9,7 @@ import "../../Constants"
 
 // Страница управления контейнерами Docker и Podman.
 //
-// Список читается из PostgreSQL (таблица CONTAINER). Опрос docker/podman и
+// Список читается из SQLite (таблица CONTAINER). Опрос docker/podman и
 // действия над контейнерами выполняются в фоновом потоке ContainerWorker.
 Item {
     id: containersPage
@@ -220,9 +220,9 @@ Item {
             visible: containerList.count === 0
             text: !containerService.databaseAvailable
                   ? (containerService.databaseError.length > 0
-                     ? "Нет подключения к PostgreSQL: "
+                     ? "Нет подключения к SQLite: "
                        + containerService.databaseError
-                     : "Нет подключения к PostgreSQL.")
+                     : "Нет подключения к SQLite.")
                   : (!containerService.dockerAvailable
                      && !containerService.podmanAvailable
                      ? "docker и podman не найдены в PATH.\n"

@@ -13,6 +13,12 @@ Item {
 
     visible: false
 
+    Shortcut {
+        sequence: "Escape"
+        enabled: dialog.visible
+        onActivated: dialog.cancelled()
+    }
+
     function open() {
         nameInput.text = ""
         descriptionInput.text = ""
@@ -168,7 +174,7 @@ Item {
 
                 Row {
                     anchors.right: parent.right
-                    anchors.rightMargin: 40
+                    anchors.rightMargin: 20
                     spacing: 10
 
                     ActionButton {

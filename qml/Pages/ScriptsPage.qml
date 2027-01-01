@@ -110,8 +110,8 @@ Item {
             Text {
                 text: scriptService.groups.length + " групп · "
                       + (scriptService.databaseAvailable
-                         ? "данные из PostgreSQL"
-                         : "нет подключения к PostgreSQL")
+                         ? "данные из SQLite"
+                         : "нет подключения к SQLite")
                 color: scriptService.databaseAvailable
                        ? Colors.secondaryTextColor
                        : Colors.warningColor
@@ -224,6 +224,7 @@ Item {
         id: createGroupDialog
 
         anchors.fill: parent
+        z: 50
 
         onAccepted: function (name, workDirectory, description) {
             if (scriptService.createGroup(name, workDirectory, description)) {
@@ -241,6 +242,7 @@ Item {
         id: createScriptDialog
 
         anchors.fill: parent
+        z: 50
 
         onAccepted: function (name, body, description) {
             if (scriptService.createScript(scriptService.selectedGroupId, name,

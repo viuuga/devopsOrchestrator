@@ -86,9 +86,10 @@ QVariantList ContainerParser::parseImageList(const QByteArray &output,
 
         QString name;
         const QJsonValue namesValue = obj.value(QStringLiteral("Names"));
-        if (namesValue.isArray() && !namesValue.toArray().isEmpty()
-            && namesValue.toArray().first().isString()) {
-            name = namesValue.toArray().first().toString();
+        if (namesValue.isArray()) {
+            const QJsonArray namesArray = namesValue.toArray();
+            if (!namesArray.isEmpty() && namesArray.first().isString())
+                name = namesArray.first().toString();
         } else if (namesValue.isString()) {
             name = namesValue.toString();
         }

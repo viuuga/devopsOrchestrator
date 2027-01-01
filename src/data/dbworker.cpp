@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QSet>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -85,11 +86,13 @@ bool dbWorker::open(const QString &databasePath, int busyTimeoutMs)
 
 void dbWorker::close()
 {
+    const bool wasOpen = isOpen();
     if (m_session) {
         m_session->close();
         m_session.reset();
     }
-    emit connectionStateChanged(false);
+    if (wasOpen)
+        emit connectionStateChanged(false);
 }
 
 bool dbWorker::isOpen() const
@@ -216,30 +219,38 @@ bool dbWorker::syncServices(const QVector<ServiceState> &services)
     };
 
     QSqlQuery update(db);
-    update.prepare(QStringLiteral(
-        "UPDATE service "
-        "SET name = :name, status = :status, "
-        "load_state = :load_state, unit_file_state = :unit_file_state, "
-        "main_pid = :main_pid, updated_at = CURRENT_TIMESTAMP "
-        "WHERE system_name = :system_name"));
+    if (!update.prepare(QStringLiteral(
+            "UPDATE service "
+            "SET name = :name, status = :status, "
+            "load_state = :load_state, unit_file_state = :unit_file_state, "
+            "main_pid = :main_pid, updated_at = CURRENT_TIMESTAMP "
+            "WHERE system_name = :system_name"))) {
+        return fail(update);
+    }
 
     QSqlQuery insert(db);
-    insert.prepare(QStringLiteral(
-        "INSERT INTO service "
-        "(system_name, name, status, load_state, unit_file_state, main_pid, updated_at) "
-        "VALUES (:system_name, :name, :status, :load_state, :unit_file_state, "
-        "        :main_pid, CURRENT_TIMESTAMP)"));
+    if (!insert.prepare(QStringLiteral(
+            "INSERT INTO service "
+            "(system_name, name, status, load_state, unit_file_state, main_pid, updated_at) "
+            "VALUES (:system_name, :name, :status, :load_state, :unit_file_state, "
+            "        :main_pid, CURRENT_TIMESTAMP)"))) {
+        return fail(insert);
+    }
 
     QSqlQuery idQuery(db);
-    idQuery.prepare(QStringLiteral(
-        "SELECT id FROM service WHERE system_name = :system_name "
-        "ORDER BY id LIMIT 1"));
+    if (!idQuery.prepare(QStringLiteral(
+            "SELECT id FROM service WHERE system_name = :system_name "
+            "ORDER BY id LIMIT 1"))) {
+        return fail(idQuery);
+    }
 
     QSqlQuery change(db);
-    change.prepare(QStringLiteral(
-        "INSERT INTO service_status_change "
-        "(new_status, previous_status, changed_at, service_id) "
-        "VALUES (:new_status, :previous_status, CURRENT_TIMESTAMP, :service_id)"));
+    if (!change.prepare(QStringLiteral(
+            "INSERT INTO service_status_change "
+            "(new_status, previous_status, changed_at, service_id) "
+            "VALUES (:new_status, :previous_status, CURRENT_TIMESTAMP, :service_id)"))) {
+        return fail(change);
+    }
 
     for (const ServiceState &service : services) {
         const QString systemName = shortened(service.unitName, maximumNameLength);
@@ -432,7 +443,7 @@ int dbWorker::createGroup(const QString &name, const QString &workDirectory,
     m_error.clear();
 
     if (!ensureOpen()) {
-        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        m_error = QStringLiteral("Нет подключения к SQLite.");
         return 0;
     }
 
@@ -467,7 +478,7 @@ int dbWorker::createScript(int groupId, const QString &name,
     m_error.clear();
 
     if (!ensureOpen()) {
-        m_error = QStringLiteral("Нет подключения к PostgreSQL.");
+        m_error = QStringLiteral("Нет подключения к SQLite.");
         return 0;
     }
 
@@ -999,16 +1010,17 @@ bool dbWorker::verifySchema()
 
     auto allTablesExist = [&db, &requiredTables](QString *missingTable, QString *errorOut) -> bool {
         QSqlQuery query(db);
-        query.prepare(QStringLiteral(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :table_name LIMIT 1"));
+        if (!query.exec(QStringLiteral(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"))) {
+            if (errorOut)
+                *errorOut = query.lastError().text();
+            return false;
+        }
+        QSet<QString> existing;
+        while (query.next())
+            existing.insert(query.value(0).toString());
         for (const QString &table : requiredTables) {
-            query.bindValue(QStringLiteral(":table_name"), table);
-            if (!query.exec()) {
-                if (errorOut)
-                    *errorOut = query.lastError().text();
-                return false;
-            }
-            if (!query.next()) {
+            if (!existing.contains(table)) {
                 if (missingTable)
                     *missingTable = table;
                 return false;
@@ -1190,80 +1202,87 @@ QVariantList dbWorker::loadServiceGroups()
     if (!ensureOpen())
         return groups;
 
-    QSqlDatabase &db = m_session->database();
-    QSqlQuery groupQuery(db);
-    if (!groupQuery.exec(QStringLiteral(
-            "SELECT id, name, description "
-            "FROM service_group "
-            "ORDER BY name ASC, id ASC"))) {
-        m_error = groupQuery.lastError().text();
+    QSqlQuery query(m_session->database());
+    if (!query.exec(QStringLiteral(
+            "SELECT g.id, g.name, g.description, "
+            "       m.service_system_name, "
+            "       COALESCE(s.name, ''), "
+            "       COALESCE(s.status, ''), "
+            "       COALESCE(s.load_state, ''), "
+            "       COALESCE(s.unit_file_state, ''), "
+            "       COALESCE(s.main_pid, 0) "
+            "FROM service_group g "
+            "LEFT JOIN service_group_member m ON m.group_id = g.id "
+            "LEFT JOIN service s ON s.system_name = m.service_system_name "
+            "ORDER BY g.name ASC, g.id ASC, m.service_system_name ASC"))) {
+        m_error = query.lastError().text();
         return groups;
     }
 
-    QSqlQuery memberQuery(db);
-    memberQuery.prepare(QStringLiteral(
-        "SELECT m.service_system_name, "
-        "       COALESCE(s.name, ''), "
-        "       COALESCE(s.status, ''), "
-        "       COALESCE(s.load_state, ''), "
-        "       COALESCE(s.unit_file_state, ''), "
-        "       COALESCE(s.main_pid, 0) "
-        "FROM service_group_member m "
-        "LEFT JOIN service s ON s.system_name = m.service_system_name "
-        "WHERE m.group_id = :group_id "
-        "ORDER BY m.service_system_name ASC"));
+    int currentGroupId = -1;
+    QVariantMap currentGroup;
+    QVariantList currentMembers;
+    int activeCount = 0;
+    int failedCount = 0;
 
-    while (groupQuery.next()) {
-        const int groupId = groupQuery.value(0).toInt();
+    auto flushCurrent = [&]() {
+        if (currentGroupId < 0)
+            return;
+        currentGroup.insert(QStringLiteral("serviceCount"), currentMembers.size());
+        currentGroup.insert(QStringLiteral("activeCount"), activeCount);
+        currentGroup.insert(QStringLiteral("failedCount"), failedCount);
+        currentGroup.insert(QStringLiteral("members"), currentMembers);
+        groups.append(currentGroup);
+    };
 
-        QVariantList members;
-        int activeCount = 0;
-        int failedCount = 0;
-
-        memberQuery.bindValue(QStringLiteral(":group_id"), groupId);
-        if (!memberQuery.exec()) {
-            m_error = memberQuery.lastError().text();
-            return groups;
+    while (query.next()) {
+        const int groupId = query.value(0).toInt();
+        if (groupId != currentGroupId) {
+            flushCurrent();
+            currentGroupId = groupId;
+            currentGroup = QVariantMap();
+            currentGroup.insert(QStringLiteral("id"), groupId);
+            currentGroup.insert(QStringLiteral("name"), query.value(1).toString());
+            currentGroup.insert(QStringLiteral("description"), query.value(2).toString());
+            currentMembers.clear();
+            activeCount = 0;
+            failedCount = 0;
         }
 
-        while (memberQuery.next()) {
-            const QString unitName = memberQuery.value(0).toString();
-            const ServiceState st = serviceFromDatabase(
-                unitName,
-                memberQuery.value(1).toString(),
-                memberQuery.value(2).toString(),
-                memberQuery.value(3).toString(),
-                memberQuery.value(4).toString(),
-                memberQuery.value(5).toInt());
+        const QVariant unitVariant = query.value(3);
+        if (unitVariant.isNull())
+            continue;
 
-            if (st.activeState == QLatin1String("active"))
-                ++activeCount;
-            else if (st.activeState == QLatin1String("failed"))
-                ++failedCount;
+        const QString unitName = unitVariant.toString();
+        if (unitName.isEmpty())
+            continue;
 
-            QVariantMap memberMap;
-            memberMap.insert(QStringLiteral("unitName"), st.unitName);
-            memberMap.insert(QStringLiteral("description"), st.description);
-            memberMap.insert(QStringLiteral("activeState"), st.activeState);
-            memberMap.insert(QStringLiteral("subState"), st.subState);
-            memberMap.insert(QStringLiteral("unitFileState"), st.unitFileState);
-            memberMap.insert(QStringLiteral("loadState"), st.loadState);
-            memberMap.insert(QStringLiteral("canStart"), st.canStart);
-            memberMap.insert(QStringLiteral("canStop"), st.canStop);
-            memberMap.insert(QStringLiteral("canReload"), st.canReload);
-            members.append(memberMap);
-        }
+        const ServiceState st = serviceFromDatabase(
+            unitName,
+            query.value(4).toString(),
+            query.value(5).toString(),
+            query.value(6).toString(),
+            query.value(7).toString(),
+            query.value(8).toInt());
 
-        QVariantMap groupMap;
-        groupMap.insert(QStringLiteral("id"), groupId);
-        groupMap.insert(QStringLiteral("name"), groupQuery.value(1).toString());
-        groupMap.insert(QStringLiteral("description"), groupQuery.value(2).toString());
-        groupMap.insert(QStringLiteral("serviceCount"), members.size());
-        groupMap.insert(QStringLiteral("activeCount"), activeCount);
-        groupMap.insert(QStringLiteral("failedCount"), failedCount);
-        groupMap.insert(QStringLiteral("members"), members);
-        groups.append(groupMap);
+        if (st.activeState == QLatin1String("active"))
+            ++activeCount;
+        else if (st.activeState == QLatin1String("failed"))
+            ++failedCount;
+
+        QVariantMap memberMap;
+        memberMap.insert(QStringLiteral("unitName"), st.unitName);
+        memberMap.insert(QStringLiteral("description"), st.description);
+        memberMap.insert(QStringLiteral("activeState"), st.activeState);
+        memberMap.insert(QStringLiteral("subState"), st.subState);
+        memberMap.insert(QStringLiteral("unitFileState"), st.unitFileState);
+        memberMap.insert(QStringLiteral("loadState"), st.loadState);
+        memberMap.insert(QStringLiteral("canStart"), st.canStart);
+        memberMap.insert(QStringLiteral("canStop"), st.canStop);
+        memberMap.insert(QStringLiteral("canReload"), st.canReload);
+        currentMembers.append(memberMap);
     }
+    flushCurrent();
 
     return groups;
 }

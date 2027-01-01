@@ -43,7 +43,7 @@ Rectangle {
                 {
                     "title": "Службы Linux",
                     "subtitle": "systemd: запуск, остановка, перезапуск, состояние и история статусов",
-                    "details": "systemctl · PostgreSQL · история переходов",
+                    "details": "systemctl · SQLite · история переходов",
                     "badge": "С",
                     "page": "services"
                 },

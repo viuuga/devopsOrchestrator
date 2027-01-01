@@ -15,6 +15,12 @@ Item {
 
     visible: false
 
+    Shortcut {
+        sequence: "Escape"
+        enabled: dialog.visible && !dialog.busy
+        onActivated: dialog.cancelled()
+    }
+
     function open() {
         passwordInput.text = ""
         errorText = ""

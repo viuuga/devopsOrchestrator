@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <limits>
 #include <QMetaObject>
 #include <QFile>
 #include <QHash>
@@ -51,7 +52,7 @@ ScriptService::ScriptService(QObject *parent)
 
     // QProcess создаётся только в отдельном потоке.
     const int timeoutSeconds = m_config.scriptTimeoutSeconds > 0
-                                   ? m_config.scriptTimeoutSeconds
+                                   ? qMin(m_config.scriptTimeoutSeconds, std::numeric_limits<int>::max() / 1000)
                                    : defaultScriptTimeoutSeconds;
     m_worker = new ScriptWorker(timeoutSeconds * 1000);
     m_worker->moveToThread(&m_workerThread);
@@ -72,8 +73,10 @@ ScriptService::~ScriptService()
 {
     if (m_workerThread.isRunning()) {
         m_workerThread.quit();
-        if (!m_workerThread.wait(5000))
+        if (!m_workerThread.wait(5000)) {
             m_workerThread.terminate();
+            m_workerThread.wait(2000);
+        }
     }
 
     delete m_worker;
@@ -210,7 +213,7 @@ bool ScriptService::createGroup(const QString &name, const QString &workDirector
     }
 
     if (!ensureConnected()) {
-        setLastError(tr("Нет подключения к PostgreSQL: %1").arg(m_db.lastError()));
+        setLastError(tr("Нет подключения к SQLite: %1").arg(m_db.lastError()));
         updateDatabaseState();
         return false;
     }
@@ -249,7 +252,7 @@ bool ScriptService::createScript(int groupId, const QString &name,
 
     if (!ensureConnected()) {
         QFile::remove(filePath);
-        setLastError(tr("Нет подключения к PostgreSQL: %1").arg(m_db.lastError()));
+        setLastError(tr("Нет подключения к SQLite: %1").arg(m_db.lastError()));
         updateDatabaseState();
         return false;
     }
@@ -282,6 +285,11 @@ void ScriptService::runScript(int scriptId, const QString &arguments)
                                  });
     if (it == m_scriptList.cend()) {
         setLastError(tr("Скрипт не найден. Обновите список."));
+        return;
+    }
+
+    if (m_busy) {
+        setLastError(tr("Скрипт уже выполняется. Дождитесь завершения или остановите его."));
         return;
     }
 
@@ -447,7 +455,7 @@ QString ScriptService::readLogFile(const QString &logPath) const
 bool ScriptService::removeScript(int scriptId)
 {
     if (!ensureConnected()) {
-        setLastError(tr("Нет подключения к PostgreSQL: %1").arg(m_db.lastError()));
+        setLastError(tr("Нет подключения к SQLite: %1").arg(m_db.lastError()));
         updateDatabaseState();
         return false;
     }
@@ -466,7 +474,7 @@ bool ScriptService::removeScript(int scriptId)
 bool ScriptService::removeGroup(int groupId)
 {
     if (!ensureConnected()) {
-        setLastError(tr("Нет подключения к PostgreSQL: %1").arg(m_db.lastError()));
+        setLastError(tr("Нет подключения к SQLite: %1").arg(m_db.lastError()));
         updateDatabaseState();
         return false;
     }
@@ -540,10 +548,13 @@ void ScriptService::onScriptRunFinished(const QString &filePath, int exitCode,
 
             QFile logFile(logPath);
             if (logFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
-                logFile.write(fileContent.toUtf8());
+                const QByteArray bytes = fileContent.toUtf8();
+                const qint64 written = logFile.write(bytes);
                 logFile.close();
-                if (ensureConnected() && m_db.saveScriptLog(scriptId, logPath))
+                if (written == bytes.size() && ensureConnected()
+                    && m_db.saveScriptLog(scriptId, logPath)) {
                     emit scriptLogsChanged(scriptId);
+                }
             }
         }
     }

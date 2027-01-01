@@ -105,8 +105,10 @@ void ContainerScriptWorker::runContainerScript(const QString &engine,
     if (!process.waitForFinished(300000)) {
         process.kill();
         process.waitForFinished(1000);
+        const QString output = QString::fromLocal8Bit(process.readAllStandardOutput())
+                               + QString::fromLocal8Bit(process.readAllStandardError());
         emit containerScriptFinished(false, tr("Скрипт в контейнере не завершился за отведённое время."),
-                                     QString::fromLocal8Bit(process.readAllStandardOutput()));
+                                     output);
         return;
     }
 

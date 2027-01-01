@@ -26,13 +26,14 @@ void ContainerImageWorker::listImages()
     refreshAvailability();
     QVariantList all;
 
-    auto collect = [&](const QString &engine, const QStringList &args) {
+    auto collect = [&](const QString &engine, const QStringList &args) -> bool {
         QByteArray out;
         if (!ContainerProcess::runSync(engine, args, 15000, &out, nullptr))
-            return;
+            return false;
         const QVariantList images = ContainerParser::parseImageList(out, engine);
         for (const QVariant &image : images)
             all.append(image);
+        return true;
     };
 
     if (m_dockerAvailable) {
@@ -42,12 +43,12 @@ void ContainerImageWorker::listImages()
                               << QStringLiteral("{{json .}}"));
     }
     if (m_podmanAvailable) {
-        collect(QStringLiteral("podman"),
+        const bool podmanOk = collect(QStringLiteral("podman"),
                 QStringList() << QStringLiteral("images")
                               << QStringLiteral("--format")
                               << QStringLiteral("json"));
         // На случай сборок podman без `--format json` — fallback на {{json .}}.
-        if (all.isEmpty()) {
+        if (!podmanOk) {
             collect(QStringLiteral("podman"),
                     QStringList() << QStringLiteral("images")
                                   << QStringLiteral("--format")
