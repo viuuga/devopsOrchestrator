@@ -1,0 +1,105 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Build Linux Release (Ubuntu 22.04)
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system build and Qt runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            ninja-build \
+            libgl1-mesa-dev \
+            libglu1-mesa-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxcb-cursor0 \
+            libxcb-icccm4 \
+            libxcb-image0 \
+            libxcb-keysyms1 \
+            libxcb-randr0 \
+            libxcb-render-util0 \
+            libxcb-shape0 \
+            libxcb-xinerama0 \
+            libxcb-xfixes0 \
+            libfontconfig1 \
+            libdbus-1-3
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.2'
+          host: 'linux'
+          target: 'desktop'
+          arch: 'linux_gcc_64'
+          cache: true
+
+      - name: Configure (Release)
+        run: |
+          cmake -B build-release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: |
+          cmake --build build-release --parallel
+
+      - name: Install and deploy Qt dependencies
+        run: |
+          cmake --install build-release --prefix dist
+          # Гарантируем наличие драйвера SQLite в релизной сборке.
+          if [ ! -f dist/plugins/sqldrivers/libqsqlite.so ]; then
+            mkdir -p dist/plugins/sqldrivers
+            cp "$Qt6_ROOT/plugins/sqldrivers/libqsqlite.so" dist/plugins/sqldrivers/
+          fi
+          # Гарантируем отсутствие личных файлов и секретов в релизном архиве.
+          rm -f dist/.env dist/*.db dist/*.db-wal dist/*.db-shm dist/*.sqlite dist/sudo_auth.dat
+          cp .env.example dist/.env.example
+
+      - name: Package archive
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          ARCHIVE="DevOpsOrchestrator-${VERSION}-linux-x64.tar.gz"
+          tar -czf "$ARCHIVE" -C dist .
+          echo "ARCHIVE_NAME=$ARCHIVE" >> "$GITHUB_ENV"
+          ls -lh "$ARCHIVE"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevOpsOrchestrator-linux-x64
+          path: ${{ env.ARCHIVE_NAME }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ARCHIVE_NAME }}
+          body: |
+            ### Linux x86_64 portable archive (built on Ubuntu 22.04)
+
+            Extract and run:
+            ```bash
+            tar -xzf ${{ env.ARCHIVE_NAME }}
+            ./bin/appproject_1
+            ```
+
+            **OS dependencies:**
+            - `systemd` and `sudo` (for Linux service management)
+            - Optional: `docker` and/or `podman` (for container management)
+            - No PostgreSQL required — an embedded SQLite database is created automatically on first launch.

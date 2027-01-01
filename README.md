@@ -1,272 +1,117 @@
 # DevOps Orchestrator
 
-Qt 6 / QML приложение для управления службами Linux через `systemd`.
+**[Download Latest Release / Скачать последний релиз](https://github.com/viuuga/devopsOrchestrator/releases/latest)**
 
-## Возможности текущей версии
+---
 
-- Стартовая страница с выбором раздела: «Службы Linux», «Bash-скрипты»
-  и «Контейнеры».
-- Список всех установленных и загруженных `*.service` юнитов.
-- Отображение текущего состояния: `active/inactive/failed`, подсостояние,
-  состояние автозапуска.
-- Запуск, остановка и перезапуск служб.
-- Фоновое обновление состояния системы раз в 10 секунд
-  (интервал настраивается).
-- Поиск по имени и описанию, фильтры по состоянию.
-- Хранение служб и истории изменения статусов в PostgreSQL
-  (таблицы `SERVICE` и `SERVICE_STATUS_CHANGE`).
-- Интерфейс читает данные только из PostgreSQL и не обращается к `systemd`
-  напрямую.
-- Bash-скрипты: группы с каталогом запуска, создание скрипта по названию
-  и телу, хранение тела файлом в каталоге проекта (в БД — только путь),
-  удаление и выполнение через `bash` в отдельном потоке.
-- Контейнеры Docker и Podman: список всех контейнеров (запущенные и
-  остановленные), запуск, остановка, перезапуск, удаление. Состояние
-  опрашивается в фоновом потоке и хранится в таблице `CONTAINER`;
-  интерфейс читает только из PostgreSQL.
-- Привязка групп bash-скриптов к контейнерам: к любому контейнеру можно
-  привязать одну или несколько групп `SCRIPT_GROUP` из раздела «Bash-скрипты»
-  и отвязать их. Связь хранится в `CONTAINER_SCRIPT_GROUP`
-  (`CONTAINER_Container_id` → `CONTAINER.Container_id`, `GROUP_ID` →
-  `SCRIPT_GROUP.GROUP_ID`, `ON DELETE CASCADE`). Это отражает идею таблицы
-  `CONTAINER_SCRIPT` из исходной `db_shema/ddl.txt`, но привязывает группы,
-  а не отдельные скрипты. Вся работа с этой связью — только через `dbWorker`
-  (SQL в `dbworker.cpp`).
+## English
 
-### Как обновляются данные
+**DevOps Orchestrator** is a lightweight desktop application built with **Qt 6 / QML (C++)** for managing Linux `systemd` services, Bash scripts, and Docker/Podman containers from a single interface.
 
-### Все внешние команды — от sudo
+It uses an embedded **SQLite** database (`QSQLITE`) that starts automatically with the app — no external database server or manual schema setup required.
 
-Каждая команда, которую приложение вызывает во внешний процесс
-(`systemctl`, `docker`, `podman`, `bash` и любые будущие), запускается от
-`sudo`. Это сделано централизованно: единственная точка `CommandRunner`
-оборачивает каждый `QProcess::start`, а `QProcess` всегда создаётся и
-используется в фоновом потоке.
+### Features
 
-Пароль sudo запрашивается **один раз за сессию приложения** через
-`SudoSession`. Он не пишется на диск и не попадает в командную строку:
-`CommandRunner` передаёт его процессу `sudo` через stdin (`-S`), а после
-выхода из приложения очищает. Пока пароль не введён, фоновый опрос
-`systemctl`/`docker`/`podman` приостановлен; после ввода интерфейс сам
-запускает обновление.
+- **Linux Services (`systemd`)**
+  - View, search, and filter all services (`all`, `active`, `inactive`, `failed`) with status change history.
+  - Group services into custom groups (**Groups** tab opens by default, with a quick toggle to **All services**).
+  - Run batch actions on an entire group (`start`, `stop`, `restart`, `reload`, `enable`, `disable`) or manage individual services.
+- **Bash Scripts**
+  - Organize scripts into groups with working directories.
+  - Create, edit, run, and delete scripts with real-time output and saved log history.
+- **Containers (Docker / Podman)**
+  - View running and stopped containers, pull images, create containers, and run `start` / `stop` / `restart` / `rm`.
+  - Attach scripts to containers — the script is automatically copied into the target container directory (`mkdir -p`, `cp`, `chmod +x`).
+  - Interactive **File tree** explorer inside running containers: browse directories, create/delete/edit files and folders, and launch `.sh` scripts directly.
+  - Shared live streaming log viewer (`stdout` / `stderr`) for scripts running inside containers.
+- **Security & Configuration**
+  - Single-session `sudo` prompt with an optional **Remember password** checkbox (stored strictly outside the repository in `~/.config/DevOpsOrchestrator/sudo_auth.dat` with `0600` permissions, machine-bound obfuscation, and automatic invalidation on failure or clear).
+  - Local SQLite database created automatically at `~/.local/share/DevOpsOrchestrator/DevOpsOrchestrator/devops_orchestrator.db` (override via `DEVOPS_DB_PATH`).
+  - All settings can be configured via environment variables or a `.env` file (see [`.env.example`](.env.example)).
 
-- `DEVOPS_USE_SUDO` (по умолчанию `true`) — включить/выключить обёртку.
-  При `false` пароль не запрашивается, команды выполняются от текущего
-  пользователя (подходит для rootless Podman и пользователя в группе
-  `docker`).
-- `DEVOPS_SUDO_EXECUTABLE` (по умолчанию `sudo`) — путь/имя sudo.
-- `DEVOPS_SUDO_FLAGS` (по умолчанию `-n`) — доп. флаги через пробел для
-  случая, когда пароль ещё не введён. После ввода пароля приложение
-  использует `-k -S -p ""` и не зависит от `NOPASSWD`.
+### Requirements
 
-> Если раньше настраивали `NOPASSWD`, старое правило лучше удалить. При
-> `NOPASSWD` sudo не читает пароль из stdin, и он может попасть в stdin
-> запускаемой команды (например, bash-скрипта).
+- Linux with `systemd`
+- Qt 6 (6.8+, modules `Quick` and `Sql` with `QSQLITE`)
+- CMake 3.16+ and a C++17 compiler (Ninja or Make)
+- `sudo` (if running privileged actions)
+- Optional: `docker` and/or `podman`
 
-Проверка доступности `docker`/`podman` (`docker --version` / `podman
---version`) тоже идёт через `sudo`, но проверяется код возврата после
-`waitForFinished`, а не `waitForStarted`: при запуске от sudo процесс sudo
-стартует даже если самой команды нет.
-
-`systemctl` вызывает только фоновый поток (`ServiceSystemWorker`):
-
-1. раз в `DEVOPS_SYSTEM_POLL_INTERVAL_MS` (по умолчанию 10 секунд) он
-   читает состояние служб;
-2. записывает состояние в `SERVICE`, а переходы статусов — в
-   `SERVICE_STATUS_CHANGE`;
-3. после успешной записи сообщает интерфейсу, что данные обновились;
-4. интерфейс перечитывает службы из БД и только затем обновляет список.
-
-Ручное действие (`start`, `stop`, `restart`, ...) отправляется в тот же
-фоновый поток. После выполнения команды поток немедленно, не дожидаясь
-таймера, опрашивает систему, записывает изменения в БД и лишь после этого
-интерфейс показывает новое состояние.
-
-Команды запуска/остановки выполняются через `systemctl`. Для системных
-служб используется Polkit: в графической сессии может потребоваться
-подтверждение администратора.
-
-### Bash-скрипты
-
-Раздел открывается со стартовой страницы («Bash-скрипты»):
-
-1. Скрипты объединяются в группы; в группе задаётся каталог запуска —
-   рабочий каталог (`cwd`) процесса `bash` при выполнении её скриптов.
-2. При создании скрипта вводятся название и тело запроса. Тело записывается
-   файлом в `<проект>/scripts/<имя>.sh` (имя файла — безопасная версия
-   названия, при совпадении добавляется счётчик), файлу ставится
-   исполняемое право. В PostgreSQL сохраняется только путь к файлу,
-   название, описание и группа — тело в базу не попадает.
-3. Запуск выполняется в отдельном потоке (`ScriptWorker`): `bash <файл>`
-   с рабочим каталогом группы; `QProcess` в отдельном потоке
-   не создаётся. Итог (код возврата и вывод) показывается уведомлением.
-4. Группы и скрипты читаются из БД: при открытии раздела, после каждого
-   действия и по кнопке «Обновить». При потере соединения списки
-   очищаются, как и на странице служб.
-
-## Архитектура
-
-Код разделён на слои, чтобы `ServiceManager` оставался тонким фасадом для QML:
-
-| Слой | Классы | Ответственность |
-|---|---|---|
-| Конфигурация | `AppConfig`, `EnvLoader` | чтение `.env`, значения по умолчанию |
-| Доступ к данным | `DatabaseSession`, `DatabaseTransaction`, `dbWorker` | подключение, весь SQL, транзакции, read-only проверка схемы |
-| Домен | `ServiceState`, `ScriptGroup`, `ScriptInfo`, `ContainerInfo` | value object'ы строки, скрипта и контейнера |
-| Безопасность | `SudoSession` | пароль sudo на время сессии, проверка и очистка |
-| Фоновый поток | `ServiceSystemWorker`, `ServicePoller`, `SystemctlParser`, `ServiceAction`, `SystemStateWriter`, `Systemctl`, `CommandRunner`, `ScriptWorker`, `ContainerWorker` | `systemctl`, разбор вывода, очередь действий, запись в БД, запуск скриптов и контейнеров |
-| Интерфейс | `ServiceManager`, `ServiceDatabaseReader`, `ServiceListController`, `ServiceModel`, `ServiceFilterModel`, `ScriptService`, `ContainerService` | чтение из БД, модель, фильтр, счётчики, скрипты, контейнеры |
-| QML | `Pages/*`, `Services/*`, `Scripts/*`, `Containers/*`, `CommonElements/*` | отображение и ввод |
-
-`ServiceManager` не содержит SQL, не запускает процессы и не хранит
-модель вместе с бизнес-логикой: он только связывает перечисленные классы
-и отдаёт QML стабильный набор свойств и методов. `ScriptService` и
-`ContainerService` устроены по тому же принципу.
-
-**Все runtime SQL-запросы приложения находятся в одном файле —
-`src/data/dbworker.cpp`.** Отдельный standalone DDL схемы лежит в
-`db_shema/lastddl_v2.sql`; он не является runtime-миграцией.
-Каждый модуль, которому нужна база (читатель интерфейса, писатель фонового
-потока, скрипты, контейнеры), создаёт свой экземпляр `dbWorker` в своём
-потоке: у `QSqlDatabase` не бывает конфликтов'affinity потоков, а текст
-запросов не размазан по проекту.
-
-## Конфигурация
-
-Все параметры хранятся в файле `.env` рядом с проектом (или рядом
-с исполняемым файлом). Шаблон — `.env.example`:
+### Build & Run
 
 ```bash
-cp .env.example .env
-```
-
-Файл `.env` не попадает в git. Уже установленные в системе переменные
-окружения имеют приоритет над значениями из `.env`.
-
-Для текущей базы `project_1` достаточно заполнить `DEVOPS_DB_PASSWORD` —
-пароль роли PostgreSQL, под которой выполняется подключение (например,
-`postgres`). Остальные значения уже соответствуют локальному серверу
-на `localhost:5432`.
-
-Приложение ищет `.env`:
-
-1. по пути из переменной `DEVOPS_ENV_FILE`;
-2. в текущем каталоге и до 4 каталогов выше;
-3. рядом с исполняемым файлом и до 4 каталогов выше;
-4. в `~/.config/DevOpsOrchestrator/.env`.
-
-### Параметры текущего этапа
-
-| Переменная | По умолчанию | Назначение |
-|---|---|---|
-| `DEVOPS_DB_HOST` | `localhost` | Хост PostgreSQL |
-| `DEVOPS_DB_PORT` | `5432` | Порт PostgreSQL |
-| `DEVOPS_DB_NAME` | `project_1` | Имя базы данных |
-| `DEVOPS_DB_USER` | `postgres` | Пользователь БД |
-| `DEVOPS_DB_PASSWORD` | пусто | Пароль БД |
-| `DEVOPS_DB_CONNECT_TIMEOUT` | `3` | Тайм-аут подключения, секунды |
-| `DEVOPS_DB_RETRY_INTERVAL_SECONDS` | `30` | Интервал переподключения к БД |
-| `DEVOPS_SYSTEM_POLL_INTERVAL_MS` | `10000` | Период опроса systemd фоновым потоком |
-| `DEVOPS_UI_DB_REFRESH_INTERVAL_MS` | `2000` | Период перечитывания данных из БД интерфейсом |
-| `DEVOPS_HISTORY_LIMIT` | `100` | Записей истории в панели службы |
-| `DEVOPS_SCRIPT_DIR` | `scripts` | Каталог файлов скриптов (относительно каталога проекта) |
-| `DEVOPS_SCRIPT_TIMEOUT_SECONDS` | `300` | Тайм-аут выполнения bash-скрипта |
-
-В `.env.example` также перечислены заготовки для следующих этапов:
-контейнеры (Docker/Podman), логи и удалённые хосты.
-
-## База данных
-
-Каноническая итоговая схема — **`db_shema/lastddl_v2.sql`**.
-Отдельного каталога `db_shema/migrations`, runtime-миграций и
-`DatabaseMigrator` нет. Для любого изменения схемы базу пересоздают заново
-и применяют этот DDL; данные, которые нужно сохранить, переносятся отдельно.
-
-При запуске C++-код:
-
-1. подключается к PostgreSQL по параметрам из `.env`;
-2. проверяет наличие обязательных таблиц;
-3. не выполняет `CREATE`, `ALTER`, `DROP`, `CREATE SEQUENCE`,
-   `CREATE TRIGGER`, `CREATE OR REPLACE FUNCTION` и другие migration-операции.
-
-Пример полного пересоздания базы (необратимо удаляет данные; путь к
-`db_shema` зависит от каталога, из которого запускается `psql`):
-
-```bash
-createdb project_1
-psql -h localhost -p 5432 -U postgres -d project_1 \
-     -f db_shema/lastddl_v2.sql
-```
-
-Для уже существующей базы сначала сделать backup, затем удалить/создать базу
-или очистить schema и применить `lastddl_v2.sql`. `DROP SCHEMA public CASCADE`
-допустим только после явного подтверждения полной потери текущих данных.
-
-Что хранится:
-
-- `service` — по строке на службу: `system_name` (имя systemd-юнита),
-  `name` (описание), `status` (`active/subState`), а также
-  `load_state`, `unit_file_state`, `main_pid`, `updated_at`;
-- `service_status_change` — каждый переход статуса с датой и временем:
-  `previous_status`, `new_status`, `changed_at`, `service_id`;
-- `script_group` — группа скриптов: `name`, `work_directory` (каталог,
-  из которого запускаются скрипты группы), `description`, `created_at`;
-- `bash_script` — по строке на скрипт: `name`, `description`,
-  `file_path` (путь к файлу на хосте), `group_id`, `created_at`. Тело скрипта
-  в БД не хранится: оно остаётся файлом в `<проект>/scripts`.
-- `container` — по строке на контейнер Docker/Podman: `container_id`
-  (Docker/Podman ID или name, `TEXT`), `name`, `image`, `engine`
-  (docker/podman), `state`, `status`, `created_at`. Обновляется фоновым
-  опросом `docker ps -a` / `podman ps -a` (UPSERT по `container_id`,
-  исчезнувшие контейнеры удаляются); numeric `id` — surrogate key.
-- `container_script_group` — связь контейнер ↔ группа скриптов:
-  `container_id` (`TEXT`, **не** numeric `container.id`) + `group_id`;
-  `PRIMARY KEY (container_id, group_id)`, `ON DELETE CASCADE`.
-  Привязки переживают повторную синхронизацию `container`.
-- `container_script_link` — привязка отдельного скрипта к контейнеру:
-  `container_id` + `bash_script_id`, `container_script_path`;
-  `PRIMARY KEY (container_id, bash_script_id)`, `ON DELETE CASCADE`.
-
-## Сборка
-
-```bash
-cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/gcc_64
-cmake --build build
+cp .env.example .env   # optional
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j4
 ./build/appproject_1
 ```
 
-Для работы с PostgreSQL нужен драйвер Qt `QPSQL` (модуль `Qt6::Sql`
-подключён в `CMakeLists.txt`), а самому драйверу — системная библиотека
-`libpq`:
+### Configuration (`.env`)
 
-- Debian/Ubuntu: `sudo apt install libpq5`;
-- Fedora: `sudo dnf install libpq`;
-- Arch: `sudo pacman -S postgresql-libs`.
+| Variable | Default | Description |
+| --- | --- | --- |
+| `DEVOPS_DB_PATH` | `AppDataLocation/devops_orchestrator.db` | Path to local SQLite database file |
+| `DEVOPS_DB_BUSY_TIMEOUT_MS` | `5000` | SQLite busy timeout (ms) |
+| `DEVOPS_DB_RETRY_INTERVAL_SECONDS` | `30` | Reconnect retry interval (s) |
+| `DEVOPS_SYSTEM_POLL_INTERVAL_MS` | `10000` | `systemd` background poll interval (ms) |
+| `DEVOPS_UI_DB_REFRESH_INTERVAL_MS` | `2000` | UI database refresh interval (ms) |
+| `DEVOPS_HISTORY_LIMIT` | `100` | Service status history entries limit |
+| `DEVOPS_SCRIPT_DIR` | `scripts` | Directory for local Bash script files |
+| `DEVOPS_SCRIPT_TIMEOUT_SECONDS` | `300` | Script execution timeout (s) |
 
-Если `libpq` установлена в нестандартном месте, укажите каталог через
-`LD_LIBRARY_PATH`. Диагностика загрузки плагинов Qt:
-`QT_DEBUG_PLUGINS=1 ./build/appproject_1`.
+---
 
-### Если сборка ссылается на неверный компилятор
+## Русский
 
-Qt Creator переиспользует `CMakeCache.txt` из каталога сборки. Если проект
-один раз собрали из другого окружения (например, из conda/venv), в кэше
-может остаться путь к чужому `c++`, и следующая сборка упадёт на этапе
-компиляции или линковки, хотя исходники корректны.
+**DevOps Orchestrator** — лёгкое десктопное приложение на **Qt 6 / QML (C++)** для управления службами `systemd`, Bash-скриптами и контейнерами Docker/Podman из единого интерфейса.
 
-Проверить:
+В качестве хранилища используется встраиваемая база данных **SQLite** (`QSQLITE`), которая создаётся и запускается вместе с приложением — отдельный сервер БД и ручное создание таблиц не требуются.
+
+### Возможности
+
+- **Службы Linux (`systemd`)**
+  - Просмотр, поиск и фильтрация всех служб (`все`, `активные`, `остановленные`, `с ошибками`) с историей изменений статусов.
+  - Объединение служб в группы (по умолчанию открывается вкладка **«Группы»**, с переключением на **«Все службы»** и обратно).
+  - Массовые действия для всей группы (`запустить все`, `остановить все`, `перезапустить все`, `перечитать все`, `в автозапуск`, `из автозапуска`) и управление отдельными службами.
+- **Bash-скрипты**
+  - Группировка скриптов с указанием рабочей директории.
+  - Создание, редактирование, удаление и запуск скриптов с выводом логов в реальном времени и историей запусков.
+- **Контейнеры (Docker / Podman)**
+  - Просмотр запущенных и остановленных контейнеров, загрузка образов, создание контейнеров и управление (`start` / `stop` / `restart` / `rm`).
+  - При привязывании скрипта к контейнеру файл автоматически копируется в указанную директорию внутри контейнера (`mkdir -p`, `cp`, `chmod +x`).
+  - Интерактивное **«Файловое дерево»** внутри запущенного контейнера: навигация по каталогам, создание, редактирование и удаление файлов/папок, прямой запуск `.sh`-скриптов.
+  - Общий журнал потоковых логов (`stdout` / `stderr`) с автопрокруткой при запуске скриптов в контейнере.
+- **Безопасность и конфигурация**
+  - Авторизация `sudo` на текущую сессию с чекбоксом **«Запомнить пароль»** (сохраняется строго вне репозитория в `~/.config/DevOpsOrchestrator/sudo_auth.dat` с правами `0600` и привязкой к машине; автоматически удаляется при ошибке входа или сбросе).
+  - Локальная база SQLite создаётся автоматически (путь можно переопределить через `DEVOPS_DB_PATH`).
+  - Настройка параметров через переменные окружения или файл `.env` (шаблон — в [`.env.example`](.env.example)).
+
+### Требования
+
+- Linux с `systemd`
+- Qt 6 (6.8+, модули `Quick` и `Sql` с драйвером `QSQLITE`)
+- CMake 3.16+ и компилятор C++17 (Ninja или Make)
+- `sudo` (для выполнения привилегированных команд)
+- Опционально: `docker` и/или `podman`
+
+### Сборка и запуск
 
 ```bash
-grep '^CMAKE_CXX_COMPILER' build/Desktop_Qt_*_Debug/CMakeCache.txt
-grep '^CMAKE_PREFIX_PATH' build/Desktop_Qt_*_Debug/CMakeCache.txt
+cp .env.example .env   # необязательно
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j4
+./build/appproject_1
 ```
 
-Если путь не соответствует kit'у Qt Creator, удалите каталог сборки и
-переконфигурируйте проект заново:
+### Основные переменные окружения (`.env`)
 
-```bash
-rm -rf build/Desktop_Qt_*_Debug
-```
-
-После этого в Qt Creator: **Build → Run CMake** (или переоткрыть проект).
-Компилятор и Qt берутся из выбранного kit, а не из старого кэша.
+| Переменная | По умолчанию | Описание |
+| --- | --- | --- |
+| `DEVOPS_DB_PATH` | `AppDataLocation/devops_orchestrator.db` | Путь к локальному файлу БД SQLite |
+| `DEVOPS_DB_BUSY_TIMEOUT_MS` | `5000` | Тайм-аут ожидания блокировки SQLite (мс) |
+| `DEVOPS_DB_RETRY_INTERVAL_SECONDS` | `30` | Интервал повторного подключения (с) |
+| `DEVOPS_SYSTEM_POLL_INTERVAL_MS` | `10000` | Период фонового опроса `systemd` (мс) |
+| `DEVOPS_UI_DB_REFRESH_INTERVAL_MS` | `2000` | Период обновления данных в интерфейсе (мс) |
+| `DEVOPS_HISTORY_LIMIT` | `100` | Количество записей истории статусов службы |
+| `DEVOPS_SCRIPT_DIR` | `scripts` | Каталог для файлов Bash-скриптов |
+| `DEVOPS_SCRIPT_TIMEOUT_SECONDS` | `300` | Тайм-аут выполнения скрипта (с) |
